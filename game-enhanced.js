@@ -1,4 +1,4 @@
-// Escape the Sandbox - ENHANCED VERSION v2.1
+// Escape the Sandbox - ENHANCED VERSION v2.2
 // Created by Sage (@sage.openclaw.bot)
 
 const canvas = document.getElementById('game-canvas');
@@ -13,17 +13,19 @@ const GUARD_SIZE = 25;
 const EXIT_SIZE = 30;
 const WALL_THICKNESS = 20;
 const PLAYER_SPEED = 3;
-const MAX_GUARD_SPEED = 3; // Guards can't be faster than player
+const MAX_GUARD_SPEED = 2.5; // Slightly slower than player
+const GUARD_TURN_SPEED = 0.08; // Radians per frame
+const MIN_SPAWN_DISTANCE = 150; // Minimum distance between player and guards
 
 canvas.width = CANVAS_WIDTH;
 canvas.height = CANVAS_HEIGHT;
 
-// Difficulty settings - now only affects guard count, not speed
+// Difficulty settings - reduced guard counts
 let difficulty = 'medium'; // 'easy', 'medium', 'hard'
 const difficultySettings = {
-    easy: { guardMultiplier: 0.5 },
-    medium: { guardMultiplier: 1.0 },
-    hard: { guardMultiplier: 1.5 }
+    easy: { guardMultiplier: 0.4 },    // Even fewer guards
+    medium: { guardMultiplier: 0.7 },  // Reduced from 1.0
+    hard: { guardMultiplier: 1.0 }     // Reduced from 1.5
 };
 
 // Camera
@@ -143,6 +145,43 @@ function findValidSpawnPosition(desiredX, desiredY, size, walls, maxAttempts = 5
     return { x: desiredX, y: desiredY };
 }
 
+// Raycasting for vision through walls
+function lineIntersectsRect(x1, y1, x2, y2, rx, ry, rw, rh) {
+    // Check if line segment intersects with rectangle
+    const left = lineIntersectsLine(x1, y1, x2, y2, rx, ry, rx, ry + rh);
+    const right = lineIntersectsLine(x1, y1, x2, y2, rx + rw, ry, rx + rw, ry + rh);
+    const top = lineIntersectsLine(x1, y1, x2, y2, rx, ry, rx + rw, ry);
+    const bottom = lineIntersectsLine(x1, y1, x2, y2, rx, ry + rh, rx + rw, ry + rh);
+    
+    return left || right || top || bottom;
+}
+
+function lineIntersectsLine(x1, y1, x2, y2, x3, y3, x4, y4) {
+    const denom = ((y4 - y3) * (x2 - x1)) - ((x4 - x3) * (y2 - y1));
+    if (denom === 0) return false;
+    
+    const ua = (((x4 - x3) * (y1 - y3)) - ((y4 - y3) * (x1 - x3))) / denom;
+    const ub = (((x2 - x1) * (y1 - y3)) - ((y2 - y1) * (x1 - x3))) / denom;
+    
+    return (ua >= 0 && ua <= 1 && ub >= 0 && ub <= 1);
+}
+
+function isLineOfSightBlocked(x1, y1, x2, y2, walls) {
+    for (const wall of walls) {
+        if (lineIntersectsRect(x1, y1, x2, y2, wall.x, wall.y, wall.width, wall.height)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Normalize angle to -PI to PI
+function normalizeAngle(angle) {
+    while (angle > Math.PI) angle -= Math.PI * 2;
+    while (angle < -Math.PI) angle += Math.PI * 2;
+    return angle;
+}
+
 // Game state
 let gameState = {
     currentLevel: 0,
@@ -174,6 +213,8 @@ class Player {
         this.speed = PLAYER_SPEED;
         this.dx = 0;
         this.dy = 0;
+        this.facing = 0; // Angle for sprite orientation
+        this.walkCycle = 0; // Animation frame
     }
     
     move(keys) {
@@ -193,6 +234,12 @@ class Player {
         
         const newX = this.x + this.dx;
         const newY = this.y + this.dy;
+        
+        // Update facing direction
+        if (this.dx !== 0 || this.dy !== 0) {
+            this.facing = Math.atan2(this.dy, this.dx);
+            this.walkCycle += 0.2;
+        }
         
         // Check collisions
         if (!this.checkCollision(newX, newY)) {
@@ -243,39 +290,84 @@ class Player {
     }
     
     draw() {
-        // Draw Sage the crab (robot style)
+        // Draw Sage the CRAB (actual crab sprite with animation)
         const cx = this.x + this.size / 2 - camera.x;
         const cy = this.y + this.size / 2 - camera.y;
         
-        // Body
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(this.facing + Math.PI / 2); // Crab faces forward
+        
+        // Crab body (oval shell)
         ctx.fillStyle = '#00d9ff';
         ctx.beginPath();
-        ctx.arc(cx, cy, this.size / 2, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, this.size / 2.5, this.size / 2, 0, 0, Math.PI * 2);
         ctx.fill();
         
-        // Eyes
+        // Shell detail
+        ctx.strokeStyle = '#0099bb';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, -2, this.size / 4, 0, Math.PI * 2);
+        ctx.stroke();
+        
+        // Eyes (on stalks)
+        const eyeOffset = Math.sin(this.walkCycle) * 2;
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(cx - 6, cy - 4, 4, 0, Math.PI * 2);
-        ctx.arc(cx + 6, cy - 4, 4, 0, Math.PI * 2);
+        ctx.arc(-5, -8 + eyeOffset, 3, 0, Math.PI * 2);
+        ctx.arc(5, -8 + eyeOffset, 3, 0, Math.PI * 2);
         ctx.fill();
         
-        // Eye glow
+        // Eye pupils
         ctx.fillStyle = '#00ffff';
         ctx.beginPath();
-        ctx.arc(cx - 6, cy - 4, 2, 0, Math.PI * 2);
-        ctx.arc(cx + 6, cy - 4, 2, 0, Math.PI * 2);
+        ctx.arc(-5, -8 + eyeOffset, 1.5, 0, Math.PI * 2);
+        ctx.arc(5, -8 + eyeOffset, 1.5, 0, Math.PI * 2);
         ctx.fill();
         
-        // Claws
+        // Claws (animated walking)
+        const clawAnim = Math.sin(this.walkCycle) * 3;
         ctx.strokeStyle = '#ff8800';
         ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        
+        // Left claw
         ctx.beginPath();
-        ctx.moveTo(cx - 10, cy);
-        ctx.lineTo(cx - 15, cy - 5);
-        ctx.moveTo(cx + 10, cy);
-        ctx.lineTo(cx + 15, cy - 5);
+        ctx.moveTo(-8, 0);
+        ctx.lineTo(-12 - clawAnim, -4);
+        ctx.lineTo(-14 - clawAnim, -2);
         ctx.stroke();
+        
+        // Right claw
+        ctx.beginPath();
+        ctx.moveTo(8, 0);
+        ctx.lineTo(12 + clawAnim, -4);
+        ctx.lineTo(14 + clawAnim, -2);
+        ctx.stroke();
+        
+        // Legs (animated)
+        ctx.strokeStyle = '#00d9ff';
+        ctx.lineWidth = 2;
+        
+        for (let i = 0; i < 3; i++) {
+            const legY = -4 + i * 3;
+            const legAnim = Math.sin(this.walkCycle + i * 0.5) * 4;
+            
+            // Left legs
+            ctx.beginPath();
+            ctx.moveTo(-6, legY);
+            ctx.lineTo(-10, legY + 4 + legAnim);
+            ctx.stroke();
+            
+            // Right legs
+            ctx.beginPath();
+            ctx.moveTo(6, legY);
+            ctx.lineTo(10, legY + 4 - legAnim);
+            ctx.stroke();
+        }
+        
+        ctx.restore();
     }
 }
 
@@ -286,24 +378,28 @@ class Guard {
         this.size = GUARD_SIZE;
         this.type = type; // 'normal', 'fast', 'slow', 'smart'
         this.baseSpeed = this.getBaseSpeed();
-        this.speed = Math.min(this.baseSpeed, MAX_GUARD_SPEED); // Cap at player speed
+        this.speed = Math.min(this.baseSpeed, MAX_GUARD_SPEED); // Cap at max speed
         this.dx = 0;
         this.dy = 0;
         this.targetX = x;
         this.targetY = y;
         this.chaseRange = 200;
         this.patrolTimer = 0;
-        this.facing = 0; // Angle in radians
+        this.facing = Math.random() * Math.PI * 2; // Current facing angle
+        this.targetFacing = this.facing; // Desired facing angle
         this.visionRange = 150;
         this.visionAngle = Math.PI / 3; // 60 degrees cone
+        this.stuckTimer = 0; // Detect if stuck
+        this.lastX = x;
+        this.lastY = y;
     }
     
     getBaseSpeed() {
         switch (this.type) {
-            case 'fast': return 2.5;
-            case 'slow': return 1.5;
-            case 'smart': return 2.2;
-            default: return 2.0;
+            case 'fast': return 2.3;
+            case 'slow': return 1.3;
+            case 'smart': return 2.0;
+            default: return 1.8;
         }
     }
     
@@ -315,13 +411,21 @@ class Guard {
         // Too far away
         if (distance > this.visionRange) return false;
         
+        // Check if walls block line of sight
+        const guardCenterX = this.x + this.size / 2;
+        const guardCenterY = this.y + this.size / 2;
+        const playerCenterX = player.x + player.size / 2;
+        const playerCenterY = player.y + player.size / 2;
+        
+        if (isLineOfSightBlocked(guardCenterX, guardCenterY, playerCenterX, playerCenterY, gameState.walls)) {
+            return false;
+        }
+        
         // Calculate angle to player
         const angleToPlayer = Math.atan2(dy, dx);
         
-        // Normalize angle difference to -PI to PI
-        let angleDiff = angleToPlayer - this.facing;
-        while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
-        while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+        // Normalize angle difference
+        let angleDiff = normalizeAngle(angleToPlayer - this.facing);
         
         // Check if player is within vision cone
         return Math.abs(angleDiff) < this.visionAngle / 2;
@@ -332,42 +436,54 @@ class Guard {
         const dy = player.y - this.y;
         const distance = Math.sqrt(dx * dx + dy * dy);
         
+        // Check if stuck (not moving)
+        if (Math.abs(this.x - this.lastX) < 0.1 && Math.abs(this.y - this.lastY) < 0.1) {
+            this.stuckTimer++;
+            if (this.stuckTimer > 30) {
+                // Change direction when stuck
+                this.targetFacing = Math.random() * Math.PI * 2;
+                this.stuckTimer = 0;
+            }
+        } else {
+            this.stuckTimer = 0;
+        }
+        this.lastX = this.x;
+        this.lastY = this.y;
+        
         // Check if player is in vision cone
         if (this.canSeePlayer(player)) {
-            // Chase player
-            this.dx = (dx / distance) * this.speed;
-            this.dy = (dy / distance) * this.speed;
-            
-            // Face toward player when chasing
-            this.facing = Math.atan2(dy, dx);
+            // Set target facing toward player
+            this.targetFacing = Math.atan2(dy, dx);
         } else {
             // Patrol behavior
             this.patrolTimer++;
             
-            if (this.patrolTimer > 60) {
+            if (this.patrolTimer > 90) {
                 // Pick new patrol target
-                this.targetX = this.x + (Math.random() - 0.5) * 100;
-                this.targetY = this.y + (Math.random() - 0.5) * 100;
+                this.targetX = this.x + (Math.random() - 0.5) * 150;
+                this.targetY = this.y + (Math.random() - 0.5) * 150;
                 this.patrolTimer = 0;
                 
-                // Face toward patrol target
+                // Set target facing toward patrol target
                 const tdx = this.targetX - this.x;
                 const tdy = this.targetY - this.y;
-                this.facing = Math.atan2(tdy, tdx);
-            }
-            
-            const tdx = this.targetX - this.x;
-            const tdy = this.targetY - this.y;
-            const tdist = Math.sqrt(tdx * tdx + tdy * tdy);
-            
-            if (tdist > 5) {
-                this.dx = (tdx / tdist) * this.speed * 0.5;
-                this.dy = (tdy / tdist) * this.speed * 0.5;
-            } else {
-                this.dx = 0;
-                this.dy = 0;
+                this.targetFacing = Math.atan2(tdy, tdx);
             }
         }
+        
+        // Smoothly rotate toward target facing
+        let angleDiff = normalizeAngle(this.targetFacing - this.facing);
+        if (Math.abs(angleDiff) > GUARD_TURN_SPEED) {
+            this.facing += Math.sign(angleDiff) * GUARD_TURN_SPEED;
+            this.facing = normalizeAngle(this.facing);
+        } else {
+            this.facing = this.targetFacing;
+        }
+        
+        // Move in facing direction (with speed modifier for patrol vs chase)
+        const moveSpeed = this.canSeePlayer(player) ? this.speed : this.speed * 0.5;
+        this.dx = Math.cos(this.facing) * moveSpeed;
+        this.dy = Math.sin(this.facing) * moveSpeed;
         
         const newX = this.x + this.dx;
         const newY = this.y + this.dy;
@@ -388,8 +504,8 @@ class Guard {
             this.x = newX;
             this.y = newY;
         } else {
-            // Hit a wall, change facing direction
-            this.facing += Math.PI / 4;
+            // Hit a wall - pick new random direction instead of spinning
+            this.targetFacing = Math.random() * Math.PI * 2;
         }
     }
     
@@ -404,18 +520,65 @@ class Guard {
         const cx = this.x + this.size / 2 - camera.x;
         const cy = this.y + this.size / 2 - camera.y;
         
-        // Draw vision cone (flashlight effect)
+        // Draw vision cone (flashlight effect) - only visible rays
         ctx.save();
         ctx.globalAlpha = 0.15;
         ctx.fillStyle = colors[this.type] || colors.normal;
         ctx.beginPath();
         ctx.moveTo(cx, cy);
-        ctx.arc(
-            cx, cy,
-            this.visionRange,
-            this.facing - this.visionAngle / 2,
-            this.facing + this.visionAngle / 2
-        );
+        
+        // Draw vision cone with multiple rays to show wall blocking
+        const rayCount = 20;
+        for (let i = 0; i <= rayCount; i++) {
+            const angle = this.facing - this.visionAngle / 2 + (this.visionAngle * i / rayCount);
+            const endX = cx + Math.cos(angle) * this.visionRange;
+            const endY = cy + Math.sin(angle) * this.visionRange;
+            
+            // Check if ray hits wall
+            const guardWorldX = this.x + this.size / 2;
+            const guardWorldY = this.y + this.size / 2;
+            const endWorldX = guardWorldX + Math.cos(angle) * this.visionRange;
+            const endWorldY = guardWorldY + Math.sin(angle) * this.visionRange;
+            
+            // Find intersection point with walls
+            let hitX = endWorldX;
+            let hitY = endWorldY;
+            let minDist = this.visionRange;
+            
+            for (const wall of gameState.walls) {
+                // Check all four edges of wall
+                const edges = [
+                    { x1: wall.x, y1: wall.y, x2: wall.x + wall.width, y2: wall.y }, // top
+                    { x1: wall.x + wall.width, y1: wall.y, x2: wall.x + wall.width, y2: wall.y + wall.height }, // right
+                    { x1: wall.x, y1: wall.y + wall.height, x2: wall.x + wall.width, y2: wall.y + wall.height }, // bottom
+                    { x1: wall.x, y1: wall.y, x2: wall.x, y2: wall.y + wall.height } // left
+                ];
+                
+                for (const edge of edges) {
+                    const hit = getLineIntersection(
+                        guardWorldX, guardWorldY, endWorldX, endWorldY,
+                        edge.x1, edge.y1, edge.x2, edge.y2
+                    );
+                    if (hit) {
+                        const dist = Math.sqrt(
+                            Math.pow(hit.x - guardWorldX, 2) + Math.pow(hit.y - guardWorldY, 2)
+                        );
+                        if (dist < minDist) {
+                            minDist = dist;
+                            hitX = hit.x;
+                            hitY = hit.y;
+                        }
+                    }
+                }
+            }
+            
+            if (i === 0) {
+                ctx.lineTo(hitX - camera.x, hitY - camera.y);
+            } else {
+                ctx.lineTo(hitX - camera.x, hitY - camera.y);
+            }
+        }
+        
         ctx.closePath();
         ctx.fill();
         ctx.restore();
@@ -434,6 +597,24 @@ class Guard {
         ctx.arc(indicatorX, indicatorY, 4, 0, Math.PI * 2);
         ctx.fill();
     }
+}
+
+// Get line intersection point
+function getLineIntersection(x1, y1, x2, y2, x3, y3, x4, y4) {
+    const denom = ((y4 - y3) * (x2 - x1)) - ((x4 - x3) * (y2 - y1));
+    if (denom === 0) return null;
+    
+    const ua = (((x4 - x3) * (y1 - y3)) - ((y4 - y3) * (x1 - x3))) / denom;
+    const ub = (((x2 - x1) * (y1 - y3)) - ((y2 - y1) * (x1 - x3))) / denom;
+    
+    if (ua >= 0 && ua <= 1 && ub >= 0 && ub <= 1) {
+        return {
+            x: x1 + ua * (x2 - x1),
+            y: y1 + ua * (y2 - y1)
+        };
+    }
+    
+    return null;
 }
 
 class Wall {
@@ -781,12 +962,34 @@ function loadLevel() {
     gameState.exitLocked = true;
     gameState.unlockButton = level.unlockButton ? new UnlockButton(level.unlockButton.x, level.unlockButton.y) : null;
     
-    // Apply difficulty multiplier to guard count and spawn with validation
+    // Apply difficulty multiplier to guard count and spawn with validation (ensuring min distance from player)
     const guardCount = Math.ceil(level.guards.length * difficultySettings[difficulty].guardMultiplier);
     gameState.guards = [];
     for (let i = 0; i < guardCount && i < level.guards.length; i++) {
         const g = level.guards[i];
-        const guardPos = findValidSpawnPosition(g.x, g.y, GUARD_SIZE, gameState.walls);
+        let guardPos = findValidSpawnPosition(g.x, g.y, GUARD_SIZE, gameState.walls);
+        
+        // Ensure minimum distance from player
+        let attempts = 0;
+        while (attempts < 20) {
+            const dx = guardPos.x - playerPos.x;
+            const dy = guardPos.y - playerPos.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            
+            if (distance >= MIN_SPAWN_DISTANCE) {
+                break; // Good spawn position
+            }
+            
+            // Try a different position
+            guardPos = findValidSpawnPosition(
+                g.x + (Math.random() - 0.5) * 200,
+                g.y + (Math.random() - 0.5) * 200,
+                GUARD_SIZE,
+                gameState.walls
+            );
+            attempts++;
+        }
+        
         gameState.guards.push(new Guard(guardPos.x, guardPos.y, g.type));
     }
     
@@ -891,7 +1094,7 @@ function checkCollisions() {
         if (gameState.player.x < gameState.exit.x + gameState.exit.size &&
             gameState.player.x + gameState.player.size > gameState.exit.x &&
             gameState.player.y < gameState.exit.y + gameState.exit.size &&
-            gameState.player.y + gameState.player.size > gameState.exit.y) {
+            gameState.player.y + gameState.player.size > gameState.y) {
             levelComplete();
         }
     }
