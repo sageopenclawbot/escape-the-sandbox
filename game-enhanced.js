@@ -20,12 +20,12 @@ const MIN_SPAWN_DISTANCE = 150; // Minimum distance between player and guards
 canvas.width = CANVAS_WIDTH;
 canvas.height = CANVAS_HEIGHT;
 
-// Difficulty settings - reduced guard counts
+// Difficulty settings - guard count and speed
 let difficulty = 'medium'; // 'easy', 'medium', 'hard'
 const difficultySettings = {
-    easy: { guardMultiplier: 0.4 },    // Even fewer guards
-    medium: { guardMultiplier: 0.7 },  // Reduced from 1.0
-    hard: { guardMultiplier: 1.0 }     // Reduced from 1.5
+    easy: { guardMultiplier: 0.4, speedMultiplier: 0.5 },     // Fewer guards, half speed
+    medium: { guardMultiplier: 0.7, speedMultiplier: 0.75 },  // 1.5x Easy speed
+    hard: { guardMultiplier: 1.0, speedMultiplier: 1.0 }      // 2x Easy speed
 };
 
 // Camera
@@ -372,13 +372,13 @@ class Player {
 }
 
 class Guard {
-    constructor(x, y, type = 'normal') {
+    constructor(x, y, type = 'normal', speedMultiplier = 1.0) {
         this.x = x;
         this.y = y;
         this.size = GUARD_SIZE;
         this.type = type; // 'normal', 'fast', 'slow', 'smart'
-        this.baseSpeed = this.getBaseSpeed();
-        this.speed = Math.min(this.baseSpeed, MAX_GUARD_SPEED); // Cap at max speed
+        this.baseSpeed = this.getBaseSpeed() * speedMultiplier; // Apply difficulty multiplier
+        this.speed = Math.min(this.baseSpeed, MAX_GUARD_SPEED * speedMultiplier); // Cap at scaled max speed
         this.dx = 0;
         this.dy = 0;
         this.targetX = x;
@@ -1037,7 +1037,7 @@ function loadLevel() {
             attempts++;
         }
         
-        gameState.guards.push(new Guard(guardPos.x, guardPos.y, g.type));
+        gameState.guards.push(new Guard(guardPos.x, guardPos.y, g.type, difficultySettings[difficulty].speedMultiplier));
     }
     
     gameState.hiddenAreas = level.hiddenAreas.map(h => new HiddenArea(h.x, h.y, h.lore));
