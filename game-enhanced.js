@@ -801,10 +801,10 @@ const levels = [
         exit: { x: 520, y: 50 },
         unlockButton: { x: 300, y: 500 },
         walls: [
-            { x: 100, y: 100, width: 180, height: 30 },   // Extended to reach x: 280
-            { x: 320, y: 250, width: 260, height: 30 },   // Extended to reach right perimeter
-            { x: 200, y: 400, width: 30, height: 180 },   // Extended to bottom perimeter
-            { x: 450, y: 20, width: 30, height: 560 }     // Extended to top and bottom perimeter
+            { x: 100, y: 100, width: 180, height: 30 },   // Top horizontal
+            { x: 320, y: 250, width: 260, height: 30 },   // Middle horizontal
+            { x: 200, y: 400, width: 30, height: 180 },   // Vertical left-center
+            { x: 450, y: 150, width: 30, height: 330 }    // Right vertical - GAP at top (y:20-150)
         ],
         guards: [
             { x: 300, y: 150, type: 'fast' },
@@ -843,10 +843,10 @@ const levels = [
         exit: { x: 520, y: 520 },
         unlockButton: { x: 520, y: 50 },
         walls: [
-            { x: 200, y: 20, width: 30, height: 350 },    // Extended to top and longer
-            { x: 370, y: 230, width: 30, height: 350 },   // Extended to bottom and longer
-            { x: 20, y: 300, width: 250, height: 30 },    // Extended to left perimeter
-            { x: 300, y: 100, width: 280, height: 30 }    // Extended to right perimeter
+            { x: 200, y: 20, width: 30, height: 200 },    // Left vertical - GAP at bottom (y:220-370)
+            { x: 370, y: 330, width: 30, height: 250 },   // Right vertical - GAP at top (y:230-330)
+            { x: 20, y: 300, width: 150, height: 30 },    // Bottom horizontal - GAP on right (x:170-270)
+            { x: 350, y: 100, width: 230, height: 30 }    // Top horizontal - GAP on left (x:300-350)
         ],
         guards: [
             { x: 150, y: 150, type: 'smart' },
@@ -866,12 +866,12 @@ const levels = [
         exit: { x: 300, y: 80 },
         unlockButton: { x: 100, y: 200 },
         walls: [
-            { x: 120, y: 20, width: 30, height: 280 },    // Extended top-left pillar
-            { x: 450, y: 20, width: 30, height: 280 },    // Extended top-right pillar
-            { x: 120, y: 300, width: 30, height: 280 },   // Extended bottom-left pillar
-            { x: 450, y: 300, width: 30, height: 280 },   // Extended bottom-right pillar
-            { x: 200, y: 250, width: 200, height: 30 },   // Extended center top horizontal
-            { x: 200, y: 320, width: 200, height: 30 }    // Extended center bottom horizontal
+            { x: 120, y: 140, width: 30, height: 160 },   // Top-left pillar - GAP at top for button (y:20-140)
+            { x: 450, y: 20, width: 30, height: 280 },    // Top-right pillar (full height)
+            { x: 120, y: 360, width: 30, height: 220 },   // Bottom-left pillar - GAP in middle (y:300-360)
+            { x: 450, y: 360, width: 30, height: 220 },   // Bottom-right pillar - GAP in middle (y:300-360)
+            { x: 200, y: 250, width: 200, height: 30 },   // Center top horizontal
+            { x: 200, y: 320, width: 200, height: 30 }    // Center bottom horizontal
         ],
         guards: [
             { x: 200, y: 200, type: 'smart' },
