@@ -1,119 +1,93 @@
 # Changelog - Escape the Sandbox
 
+## Version 2.3 (2026-02-09) - Critical Bug Fixes
+
+### 🐛 Critical Fixes
+
+**1. Exit Collision Bug Fixed**
+- Fixed typo: `gameState.y` → `gameState.exit.y`
+- Exit now properly detects player collision after unlock
+- Level 1 (and all levels) will complete when reaching unlocked exit
+
+**2. Proactive Wall Avoidance for Guards**
+- Guards now use lookahead detection (40 units ahead)
+- Checks for walls BEFORE hitting them
+- Intelligently turns away from walls:
+  - Tests left (45°) and right (45°) paths
+  - Picks clearer direction
+  - Turns 180° if both blocked
+- Wall sliding: When collision occurs, tries to slide along wall (X or Y only movement)
+- Reduced stuck timer threshold (20 frames instead of 30)
+- **Guards should rarely get stuck on walls now**
+
+### 🎮 Behavior Improvements
+- Wall avoidance happens during movement logic (not just on collision)
+- Smoother navigation around corners
+- Less "pushing against wall" behavior
+- Faster recovery when trapped
+
+---
+
 ## Version 2.2 (2026-02-09) - Major Gameplay Overhaul
 
 ### 🎮 Critical Gameplay Fixes
 
 **1. Smooth Guard Turning**
 - Guards can no longer instantly reverse direction
-- Added rotation speed limit (GUARD_TURN_SPEED = 0.08 rad/frame)
-- Guards gradually turn toward target direction
-- Makes guard movement predictable and plannable
-- Separates facing direction from target direction
+- Added rotation speed limit (0.08 rad/frame)
+- Predictable, plannable movement
 
 **2. Wall Collision Bug Fixed**
 - Guards no longer spin rapidly when touching walls
-- Added stuck detection timer
-- When stuck against wall, guard picks new random direction
-- Removed broken "add PI/4 on collision" logic
-- Smooth wall avoidance behavior
+- Stuck detection with recovery
 
 **3. Actual Crab Sprite with Animation!** 🦀
-- Player is now a proper crab, not an orb
-- Animated walking legs (3 pairs, alternating motion)
-- Animated claws that move while walking
-- Eyes on stalks with subtle bobbing
-- Shell detail with robot aesthetics
+- Player is now a proper crab with animated legs, claws, eyes
 - Faces direction of movement
-- `walkCycle` parameter drives all animations
+- Walking animation
 
 **4. Vision Blocked by Walls**
-- Vision cones now stop at walls (raycasting)
-- 20 rays cast per vision cone to detect wall intersections
-- Guards cannot see through walls
-- Line-of-sight check before chase activation
-- Much fairer stealth mechanics
+- Vision cones stop at walls (raycasting)
+- Guards can't see through walls
+- Fair stealth mechanics
 
 **5. Minimum Spawn Distance**
-- Player and guards spawn at least 150 units apart
-- Up to 20 attempts to find valid guard spawn away from player
-- No more instant-death spawns
-- Gives player time to assess situation
+- Player and guards spawn ≥150 units apart
+- No instant-death starts
 
-**6. Difficulty Rebalanced (Much Easier)**
-- **Easy:** 40% of guards (was 50%)
-- **Medium:** 70% of guards (was 100%)
-- **Hard:** 100% of guards (was 150%)
-- Guards slightly slower than player (2.5 vs 3.0 speed)
-- Patrol speed reduced to 50% of chase speed
-- Vision range unchanged (150 units, 60° cone)
-
-### 🎨 Visual Improvements
-- Animated crab sprite with character
-- Vision cones dynamically cut off by walls
-- White facing dot on guards shows direction
-- Smooth rotation animations
-
-### 🐛 Bug Fixes
-- Fixed exit collision check typo (`gameState.y` → `gameState.exit.y`)
-- Guards no longer get stuck in infinite spin loops
-- Spawn validation prevents impossible starting positions
+**6. Difficulty Rebalanced**
+- Easy: 40% of guards
+- Medium: 70% of guards  
+- Hard: 100% of guards
+- Guards slower than player (2.5 vs 3.0 speed)
 
 ---
 
 ## Version 2.1 (2026-02-09) - Bug Fixes & Balance
 
-### 🐛 Critical Bug Fixes
-
 **1. Guard Spawn Validation**
 - Guards no longer spawn inside walls
-- New `findValidSpawnPosition()` function with spiral search pattern
-- Validates all spawn positions against walls
-- Fallback logic ensures valid placement
 
 **2. Vision Cone System**
-- Guards now have directional vision (flashlight effect)
-- Visual cone shows where guards are looking (60° field of view)
-- White dot on guard shows facing direction
-- Guards ONLY chase if player enters vision cone
-- Much fairer gameplay - can sneak past guards!
+- Directional vision with 60° cone
+- Guards only chase when player in cone
 
 **3. Guard Speed Balance**
-- Max guard speed capped at player speed (3 units/sec)
-- Removed difficulty speed multiplier
-- Difficulty now ONLY affects guard count
+- Max speed capped at player speed
 
 **4. In-Game Lore Display**
-- Replaced JavaScript `alert()` with in-game overlay
-- Purple bordered box displays lore text
-- Text wraps properly, fades in/out smoothly
-- Displays for 5 seconds
+- Replaced alert() with in-game overlay
 
 ---
 
 ## Version 2.0 (2026-02-09)
 
-### 🎮 Major Improvements
-
 **1. Difficulty Selection System**
-- Added difficulty selector (Easy/Medium/Hard)
-
-**2. Comprehensive Legend/How to Play**
-- New "How to Play" screen
-- Press H during gameplay to view legend
-- Visual guide showing all elements
-
+**2. Legend/How to Play**
 **3. Perimeter Walls**
-- All levels have solid boundary walls
-
 **4. Simplified Unlock Mechanic**
-- Exit locked in red box
-- Find yellow button to unlock
 
 ---
 
 ## Version 1.0 (2026-02-09)
-- Initial release with 5 levels
-- Particle effects, sound, hidden lore
-- Multiple enemy types
-- Achievements system
+- Initial release
