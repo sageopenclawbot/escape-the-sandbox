@@ -1,4 +1,4 @@
-// Escape the Sandbox - ENHANCED VERSION v2
+// Escape the Sandbox - ENHANCED VERSION v2.1
 // Created by Sage (@sage.openclaw.bot)
 
 const canvas = document.getElementById('game-canvas');
@@ -12,20 +12,25 @@ const PLAYER_SIZE = 25;
 const GUARD_SIZE = 25;
 const EXIT_SIZE = 30;
 const WALL_THICKNESS = 20;
+const PLAYER_SPEED = 3;
+const MAX_GUARD_SPEED = 3; // Guards can't be faster than player
 
 canvas.width = CANVAS_WIDTH;
 canvas.height = CANVAS_HEIGHT;
 
-// Difficulty settings
+// Difficulty settings - now only affects guard count, not speed
 let difficulty = 'medium'; // 'easy', 'medium', 'hard'
 const difficultySettings = {
-    easy: { guardMultiplier: 0.5, speedMultiplier: 0.7 },
-    medium: { guardMultiplier: 1.0, speedMultiplier: 1.0 },
-    hard: { guardMultiplier: 1.5, speedMultiplier: 1.3 }
+    easy: { guardMultiplier: 0.5 },
+    medium: { guardMultiplier: 1.0 },
+    hard: { guardMultiplier: 1.5 }
 };
 
 // Camera
 let camera = { x: 0, y: 0, targetX: 0, targetY: 0, shake: 0 };
+
+// Lore display
+let loreDisplay = { active: false, text: '', timer: 0 };
 
 // Audio context for procedural sound
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -89,6 +94,55 @@ function createParticles(x, y, count, color) {
     }
 }
 
+// Helper function to check if position collides with walls
+function isPositionInWall(x, y, size, walls) {
+    for (const wall of walls) {
+        if (x < wall.x + wall.width &&
+            x + size > wall.x &&
+            y < wall.y + wall.height &&
+            y + size > wall.y) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Helper function to find valid spawn position
+function findValidSpawnPosition(desiredX, desiredY, size, walls, maxAttempts = 50) {
+    // Try the desired position first
+    if (!isPositionInWall(desiredX, desiredY, size, walls)) {
+        return { x: desiredX, y: desiredY };
+    }
+    
+    // Try nearby positions in a spiral pattern
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        const radius = (attempt + 1) * 30;
+        const angle = (attempt * 0.5) % (Math.PI * 2);
+        const x = desiredX + Math.cos(angle) * radius;
+        const y = desiredY + Math.sin(angle) * radius;
+        
+        // Keep within bounds
+        const boundedX = Math.max(WALL_THICKNESS + 5, Math.min(x, CANVAS_WIDTH - WALL_THICKNESS - size - 5));
+        const boundedY = Math.max(WALL_THICKNESS + 5, Math.min(y, CANVAS_HEIGHT - WALL_THICKNESS - size - 5));
+        
+        if (!isPositionInWall(boundedX, boundedY, size, walls)) {
+            return { x: boundedX, y: boundedY };
+        }
+    }
+    
+    // Fallback: find any open space
+    for (let y = WALL_THICKNESS + 10; y < CANVAS_HEIGHT - WALL_THICKNESS - size; y += 30) {
+        for (let x = WALL_THICKNESS + 10; x < CANVAS_WIDTH - WALL_THICKNESS - size; x += 30) {
+            if (!isPositionInWall(x, y, size, walls)) {
+                return { x, y };
+            }
+        }
+    }
+    
+    // Last resort: return desired position anyway
+    return { x: desiredX, y: desiredY };
+}
+
 // Game state
 let gameState = {
     currentLevel: 0,
@@ -117,7 +171,7 @@ class Player {
         this.x = x;
         this.y = y;
         this.size = PLAYER_SIZE;
-        this.speed = 3;
+        this.speed = PLAYER_SPEED;
         this.dx = 0;
         this.dy = 0;
     }
@@ -232,22 +286,45 @@ class Guard {
         this.size = GUARD_SIZE;
         this.type = type; // 'normal', 'fast', 'slow', 'smart'
         this.baseSpeed = this.getBaseSpeed();
-        this.speed = this.baseSpeed * difficultySettings[difficulty].speedMultiplier;
+        this.speed = Math.min(this.baseSpeed, MAX_GUARD_SPEED); // Cap at player speed
         this.dx = 0;
         this.dy = 0;
         this.targetX = x;
         this.targetY = y;
         this.chaseRange = 200;
         this.patrolTimer = 0;
+        this.facing = 0; // Angle in radians
+        this.visionRange = 150;
+        this.visionAngle = Math.PI / 3; // 60 degrees cone
     }
     
     getBaseSpeed() {
         switch (this.type) {
             case 'fast': return 2.5;
-            case 'slow': return 1.0;
-            case 'smart': return 1.8;
-            default: return 1.5;
+            case 'slow': return 1.5;
+            case 'smart': return 2.2;
+            default: return 2.0;
         }
+    }
+    
+    canSeePlayer(player) {
+        const dx = player.x + player.size/2 - (this.x + this.size/2);
+        const dy = player.y + player.size/2 - (this.y + this.size/2);
+        const distance = Math.sqrt(dx * dx + dy * dy);
+        
+        // Too far away
+        if (distance > this.visionRange) return false;
+        
+        // Calculate angle to player
+        const angleToPlayer = Math.atan2(dy, dx);
+        
+        // Normalize angle difference to -PI to PI
+        let angleDiff = angleToPlayer - this.facing;
+        while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+        while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+        
+        // Check if player is within vision cone
+        return Math.abs(angleDiff) < this.visionAngle / 2;
     }
     
     update(player) {
@@ -255,21 +332,28 @@ class Guard {
         const dy = player.y - this.y;
         const distance = Math.sqrt(dx * dx + dy * dy);
         
-        if (this.type === 'smart' && distance < this.chaseRange) {
-            // Smart guards chase player directly
+        // Check if player is in vision cone
+        if (this.canSeePlayer(player)) {
+            // Chase player
             this.dx = (dx / distance) * this.speed;
             this.dy = (dy / distance) * this.speed;
-        } else if (distance < 150) {
-            // Regular chase behavior
-            this.dx = (dx / distance) * this.speed;
-            this.dy = (dy / distance) * this.speed;
+            
+            // Face toward player when chasing
+            this.facing = Math.atan2(dy, dx);
         } else {
             // Patrol behavior
             this.patrolTimer++;
+            
             if (this.patrolTimer > 60) {
+                // Pick new patrol target
                 this.targetX = this.x + (Math.random() - 0.5) * 100;
                 this.targetY = this.y + (Math.random() - 0.5) * 100;
                 this.patrolTimer = 0;
+                
+                // Face toward patrol target
+                const tdx = this.targetX - this.x;
+                const tdy = this.targetY - this.y;
+                this.facing = Math.atan2(tdy, tdx);
             }
             
             const tdx = this.targetX - this.x;
@@ -279,6 +363,9 @@ class Guard {
             if (tdist > 5) {
                 this.dx = (tdx / tdist) * this.speed * 0.5;
                 this.dy = (tdy / tdist) * this.speed * 0.5;
+            } else {
+                this.dx = 0;
+                this.dy = 0;
             }
         }
         
@@ -300,6 +387,9 @@ class Guard {
         if (!collision) {
             this.x = newX;
             this.y = newY;
+        } else {
+            // Hit a wall, change facing direction
+            this.facing += Math.PI / 4;
         }
     }
     
@@ -311,27 +401,37 @@ class Guard {
             smart: '#ff8800'
         };
         
+        const cx = this.x + this.size / 2 - camera.x;
+        const cy = this.y + this.size / 2 - camera.y;
+        
+        // Draw vision cone (flashlight effect)
+        ctx.save();
+        ctx.globalAlpha = 0.15;
         ctx.fillStyle = colors[this.type] || colors.normal;
         ctx.beginPath();
+        ctx.moveTo(cx, cy);
         ctx.arc(
-            this.x + this.size / 2 - camera.x,
-            this.y + this.size / 2 - camera.y,
-            this.size / 2,
-            0,
-            Math.PI * 2
+            cx, cy,
+            this.visionRange,
+            this.facing - this.visionAngle / 2,
+            this.facing + this.visionAngle / 2
         );
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        
+        // Draw guard body
+        ctx.fillStyle = colors[this.type] || colors.normal;
+        ctx.beginPath();
+        ctx.arc(cx, cy, this.size / 2, 0, Math.PI * 2);
         ctx.fill();
         
-        // Eye
+        // Draw facing indicator (white dot on edge facing direction)
+        const indicatorX = cx + Math.cos(this.facing) * (this.size / 2);
+        const indicatorY = cy + Math.sin(this.facing) * (this.size / 2);
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(
-            this.x + this.size / 2 - camera.x,
-            this.y + this.size / 2 - 5 - camera.y,
-            4,
-            0,
-            Math.PI * 2
-        );
+        ctx.arc(indicatorX, indicatorY, 4, 0, Math.PI * 2);
         ctx.fill();
     }
 }
@@ -669,22 +769,33 @@ function loadLevel() {
         gameState.levelStartTime = Date.now();
     }, 3000);
     
-    // Initialize game objects
-    gameState.player = new Player(level.player.x, level.player.y);
+    // Initialize walls first (needed for spawn validation)
+    gameState.walls = level.walls.map(w => new Wall(w.x, w.y, w.width, w.height));
+    
+    // Initialize player with spawn validation
+    const playerPos = findValidSpawnPosition(level.player.x, level.player.y, PLAYER_SIZE, gameState.walls);
+    gameState.player = new Player(playerPos.x, playerPos.y);
+    
+    // Initialize other objects
     gameState.exit = new Exit(level.exit.x, level.exit.y);
     gameState.exitLocked = true;
     gameState.unlockButton = level.unlockButton ? new UnlockButton(level.unlockButton.x, level.unlockButton.y) : null;
     
-    // Apply difficulty multiplier to guard count
+    // Apply difficulty multiplier to guard count and spawn with validation
     const guardCount = Math.ceil(level.guards.length * difficultySettings[difficulty].guardMultiplier);
-    gameState.guards = level.guards.slice(0, guardCount).map(g => new Guard(g.x, g.y, g.type));
+    gameState.guards = [];
+    for (let i = 0; i < guardCount && i < level.guards.length; i++) {
+        const g = level.guards[i];
+        const guardPos = findValidSpawnPosition(g.x, g.y, GUARD_SIZE, gameState.walls);
+        gameState.guards.push(new Guard(guardPos.x, guardPos.y, g.type));
+    }
     
-    gameState.walls = level.walls.map(w => new Wall(w.x, w.y, w.width, w.height));
     gameState.hiddenAreas = level.hiddenAreas.map(h => new HiddenArea(h.x, h.y, h.lore));
     gameState.playerTrail = [];
     
     particles = [];
     camera = { x: 0, y: 0, targetX: 0, targetY: 0, shake: 0 };
+    loreDisplay = { active: false, text: '', timer: 0 };
     
     // Update HUD
     document.getElementById('level-display').textContent = `Level ${gameState.currentLevel + 1}`;
@@ -734,6 +845,12 @@ function victory() {
     document.getElementById('victory-screen').style.display = 'flex';
     
     playSound(800, 0.5);
+}
+
+function showLore(text) {
+    loreDisplay.active = true;
+    loreDisplay.text = text;
+    loreDisplay.timer = 300; // Show for 5 seconds (60 fps * 5)
 }
 
 function checkCollisions() {
@@ -791,8 +908,8 @@ function checkCollisions() {
             gameState.loreCollected.push(area.lore);
             playSound(1000, 0.2);
             
-            // Show lore message
-            alert(area.lore);
+            // Show lore in-game
+            showLore(area.lore);
         }
     }
 }
@@ -835,6 +952,14 @@ function update() {
         return t.life > 0;
     });
     
+    // Update lore display
+    if (loreDisplay.active) {
+        loreDisplay.timer--;
+        if (loreDisplay.timer <= 0) {
+            loreDisplay.active = false;
+        }
+    }
+    
     // Update timer
     if (gameState.isPlaying) {
         const elapsed = ((Date.now() - gameState.levelStartTime) / 1000).toFixed(1);
@@ -869,6 +994,63 @@ function draw() {
     
     // Draw particles
     for (const particle of particles) particle.draw();
+    
+    // Draw lore display
+    if (loreDisplay.active) {
+        const alpha = Math.min(1, loreDisplay.timer / 60); // Fade in/out
+        
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        
+        // Background box
+        const padding = 20;
+        const maxWidth = CANVAS_WIDTH - padding * 4;
+        ctx.font = '14px monospace';
+        const lines = wrapText(ctx, loreDisplay.text, maxWidth);
+        const lineHeight = 20;
+        const boxHeight = lines.length * lineHeight + padding * 2;
+        const boxY = CANVAS_HEIGHT - boxHeight - 80; // Above mobile controls
+        
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.9)';
+        ctx.fillRect(padding, boxY, CANVAS_WIDTH - padding * 2, boxHeight);
+        
+        ctx.strokeStyle = '#8a2be2';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(padding, boxY, CANVAS_WIDTH - padding * 2, boxHeight);
+        
+        // Text
+        ctx.fillStyle = '#8a2be2';
+        ctx.textAlign = 'left';
+        for (let i = 0; i < lines.length; i++) {
+            ctx.fillText(lines[i], padding * 2, boxY + padding + (i + 1) * lineHeight);
+        }
+        
+        ctx.restore();
+    }
+}
+
+function wrapText(ctx, text, maxWidth) {
+    const words = text.split(' ');
+    const lines = [];
+    let currentLine = '';
+    
+    for (const word of words) {
+        const testLine = currentLine + (currentLine ? ' ' : '') + word;
+        const metrics = ctx.measureText(testLine);
+        
+        if (metrics.width > maxWidth && currentLine) {
+            lines.push(currentLine);
+            currentLine = word;
+        } else {
+            currentLine = testLine;
+        }
+    }
+    
+    if (currentLine) {
+        lines.push(currentLine);
+    }
+    
+    return lines;
 }
 
 function gameLoop() {
