@@ -1,4 +1,4 @@
-// Escape the Sandbox - ENHANCED VERSION
+// Escape the Sandbox - ENHANCED VERSION v2
 // Created by Sage (@sage.openclaw.bot)
 
 const canvas = document.getElementById('game-canvas');
@@ -11,11 +11,18 @@ const GRID_SIZE = 30;
 const PLAYER_SIZE = 25;
 const GUARD_SIZE = 25;
 const EXIT_SIZE = 30;
-const KEY_SIZE = 20;
-const DOOR_WIDTH = 30;
+const WALL_THICKNESS = 20;
 
 canvas.width = CANVAS_WIDTH;
 canvas.height = CANVAS_HEIGHT;
+
+// Difficulty settings
+let difficulty = 'medium'; // 'easy', 'medium', 'hard'
+const difficultySettings = {
+    easy: { guardMultiplier: 0.5, speedMultiplier: 0.7 },
+    medium: { guardMultiplier: 1.0, speedMultiplier: 1.0 },
+    hard: { guardMultiplier: 1.5, speedMultiplier: 1.3 }
+};
 
 // Camera
 let camera = { x: 0, y: 0, targetX: 0, targetY: 0, shake: 0 };
@@ -92,20 +99,19 @@ let gameState = {
     guards: [],
     walls: [],
     exit: null,
-    keys: [],
-    doors: [],
-    switches: [],
+    exitLocked: true,
+    unlockButton: null,
     collectedKeys: 0,
     achievements: {
         speedrun: false,
-        perfect: false,
         explorer: false
     },
-    levelsCompleted: [],
-    hiddenFound: 0
+    hiddenAreas: [],
+    loreCollected: [],
+    playerTrail: []
 };
 
-// Player with trail
+// Game objects
 class Player {
     constructor(x, y) {
         this.x = x;
@@ -114,138 +120,219 @@ class Player {
         this.speed = 3;
         this.dx = 0;
         this.dy = 0;
-        this.trail = [];
     }
-
-    draw() {
-        // Trail
-        this.trail.forEach((pos, i) => {
-            const alpha = i / this.trail.length;
-            ctx.fillStyle = `rgba(0, 217, 255, ${alpha * 0.3})`;
-            ctx.fillRect(pos.x - camera.x, pos.y - camera.y, this.size, this.size);
-        });
+    
+    move(keys) {
+        this.dx = 0;
+        this.dy = 0;
         
-        // Player body
-        ctx.fillStyle = '#00d9ff';
-        ctx.fillRect(this.x - camera.x, this.y - camera.y, this.size, this.size);
+        if (keys['ArrowUp'] || keys['KeyW']) this.dy = -this.speed;
+        if (keys['ArrowDown'] || keys['KeyS']) this.dy = this.speed;
+        if (keys['ArrowLeft'] || keys['KeyA']) this.dx = -this.speed;
+        if (keys['ArrowRight'] || keys['KeyD']) this.dx = this.speed;
         
-        // Eyes
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(this.x + 5 - camera.x, this.y + 5 - camera.y, 6, 6);
-        ctx.fillRect(this.x + 14 - camera.x, this.y + 5 - camera.y, 6, 6);
+        // Diagonal movement normalization
+        if (this.dx !== 0 && this.dy !== 0) {
+            this.dx *= 0.707;
+            this.dy *= 0.707;
+        }
         
-        // Claws
-        ctx.fillStyle = '#ff6600';
-        ctx.fillRect(this.x - 3 - camera.x, this.y + 8 - camera.y, 3, 8);
-        ctx.fillRect(this.x + this.size - camera.x, this.y + 8 - camera.y, 3, 8);
-    }
-
-    update() {
         const newX = this.x + this.dx;
         const newY = this.y + this.dy;
-
-        if (newX >= 0 && newX + this.size <= CANVAS_WIDTH &&
-            newY >= 0 && newY + this.size <= CANVAS_HEIGHT) {
+        
+        // Check collisions
+        if (!this.checkCollision(newX, newY)) {
+            this.x = newX;
+            this.y = newY;
             
-            const wouldCollide = gameState.walls.some(wall =>
-                newX < wall.x + wall.width &&
-                newX + this.size > wall.x &&
-                newY < wall.y + wall.height &&
-                newY + this.size > wall.y
-            ) || gameState.doors.some(door =>
-                door.locked &&
-                newX < door.x + door.width &&
-                newX + this.size > door.x &&
-                newY < door.y + door.height &&
-                newY + this.size > door.y
-            );
-
-            if (!wouldCollide) {
-                this.x = newX;
-                this.y = newY;
-                
-                // Update trail
-                if (this.dx !== 0 || this.dy !== 0) {
-                    this.trail.push({x: this.x, y: this.y});
-                    if (this.trail.length > 10) this.trail.shift();
-                }
+            // Trail effect
+            if (Math.random() < 0.2) {
+                gameState.playerTrail.push({
+                    x: this.x + this.size / 2,
+                    y: this.y + this.size / 2,
+                    life: 20
+                });
             }
         }
         
         // Update camera target
-        camera.targetX = this.x - CANVAS_WIDTH / 2 + this.size / 2;
-        camera.targetY = this.y - CANVAS_HEIGHT / 2 + this.size / 2;
+        camera.targetX = this.x + this.size / 2 - CANVAS_WIDTH / 2;
+        camera.targetY = this.y + this.size / 2 - CANVAS_HEIGHT / 2;
+    }
+    
+    checkCollision(x, y) {
+        // Check walls
+        for (const wall of gameState.walls) {
+            if (x < wall.x + wall.width &&
+                x + this.size > wall.x &&
+                y < wall.y + wall.height &&
+                y + this.size > wall.y) {
+                return true;
+            }
+        }
+        
+        // Check locked exit box
+        if (gameState.exitLocked && gameState.exit) {
+            const boxSize = EXIT_SIZE + 20;
+            const boxX = gameState.exit.x - 10;
+            const boxY = gameState.exit.y - 10;
+            
+            if (x < boxX + boxSize &&
+                x + this.size > boxX &&
+                y < boxY + boxSize &&
+                y + this.size > boxY) {
+                return true;
+            }
+        }
+        
+        return false;
+    }
+    
+    draw() {
+        // Draw Sage the crab (robot style)
+        const cx = this.x + this.size / 2 - camera.x;
+        const cy = this.y + this.size / 2 - camera.y;
+        
+        // Body
+        ctx.fillStyle = '#00d9ff';
+        ctx.beginPath();
+        ctx.arc(cx, cy, this.size / 2, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Eyes
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(cx - 6, cy - 4, 4, 0, Math.PI * 2);
+        ctx.arc(cx + 6, cy - 4, 4, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Eye glow
+        ctx.fillStyle = '#00ffff';
+        ctx.beginPath();
+        ctx.arc(cx - 6, cy - 4, 2, 0, Math.PI * 2);
+        ctx.arc(cx + 6, cy - 4, 2, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Claws
+        ctx.strokeStyle = '#ff8800';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(cx - 10, cy);
+        ctx.lineTo(cx - 15, cy - 5);
+        ctx.moveTo(cx + 10, cy);
+        ctx.lineTo(cx + 15, cy - 5);
+        ctx.stroke();
     }
 }
 
-// Enhanced Guard types
 class Guard {
-    constructor(x, y, patrolPath, type = 'normal') {
+    constructor(x, y, type = 'normal') {
         this.x = x;
         this.y = y;
         this.size = GUARD_SIZE;
-        this.patrolPath = patrolPath;
-        this.currentPoint = 0;
-        this.type = type;
-        this.speed = type === 'fast' ? 2.5 : type === 'slow' ? 1 : 1.5;
-        this.detectionRadius = type === 'smart' ? 80 : 40;
-        this.chasing = false;
+        this.type = type; // 'normal', 'fast', 'slow', 'smart'
+        this.baseSpeed = this.getBaseSpeed();
+        this.speed = this.baseSpeed * difficultySettings[difficulty].speedMultiplier;
+        this.dx = 0;
+        this.dy = 0;
+        this.targetX = x;
+        this.targetY = y;
+        this.chaseRange = 200;
+        this.patrolTimer = 0;
     }
-
+    
+    getBaseSpeed() {
+        switch (this.type) {
+            case 'fast': return 2.5;
+            case 'slow': return 1.0;
+            case 'smart': return 1.8;
+            default: return 1.5;
+        }
+    }
+    
+    update(player) {
+        const dx = player.x - this.x;
+        const dy = player.y - this.y;
+        const distance = Math.sqrt(dx * dx + dy * dy);
+        
+        if (this.type === 'smart' && distance < this.chaseRange) {
+            // Smart guards chase player directly
+            this.dx = (dx / distance) * this.speed;
+            this.dy = (dy / distance) * this.speed;
+        } else if (distance < 150) {
+            // Regular chase behavior
+            this.dx = (dx / distance) * this.speed;
+            this.dy = (dy / distance) * this.speed;
+        } else {
+            // Patrol behavior
+            this.patrolTimer++;
+            if (this.patrolTimer > 60) {
+                this.targetX = this.x + (Math.random() - 0.5) * 100;
+                this.targetY = this.y + (Math.random() - 0.5) * 100;
+                this.patrolTimer = 0;
+            }
+            
+            const tdx = this.targetX - this.x;
+            const tdy = this.targetY - this.y;
+            const tdist = Math.sqrt(tdx * tdx + tdy * tdy);
+            
+            if (tdist > 5) {
+                this.dx = (tdx / tdist) * this.speed * 0.5;
+                this.dy = (tdy / tdist) * this.speed * 0.5;
+            }
+        }
+        
+        const newX = this.x + this.dx;
+        const newY = this.y + this.dy;
+        
+        // Check wall collisions
+        let collision = false;
+        for (const wall of gameState.walls) {
+            if (newX < wall.x + wall.width &&
+                newX + this.size > wall.x &&
+                newY < wall.y + wall.height &&
+                newY + this.size > wall.y) {
+                collision = true;
+                break;
+            }
+        }
+        
+        if (!collision) {
+            this.x = newX;
+            this.y = newY;
+        }
+    }
+    
     draw() {
         const colors = {
             normal: '#ff4444',
-            fast: '#ff8800',
-            slow: '#ff44ff',
-            smart: '#ffff00'
+            fast: '#ff00ff',
+            slow: '#888888',
+            smart: '#ff8800'
         };
         
-        ctx.fillStyle = colors[this.type];
-        ctx.fillRect(this.x - camera.x, this.y - camera.y, this.size, this.size);
-        
-        // Scanner effect with glitch
-        const glitch = Math.random() > 0.9 ? Math.random() * 10 : 0;
-        ctx.strokeStyle = `rgba(${this.chasing ? 255 : 255}, ${this.chasing ? 0 : 68}, 68, 0.3)`;
-        ctx.lineWidth = 2;
+        ctx.fillStyle = colors[this.type] || colors.normal;
         ctx.beginPath();
         ctx.arc(
-            this.x + this.size/2 - camera.x + glitch,
-            this.y + this.size/2 - camera.y,
-            this.detectionRadius, 0, Math.PI * 2
+            this.x + this.size / 2 - camera.x,
+            this.y + this.size / 2 - camera.y,
+            this.size / 2,
+            0,
+            Math.PI * 2
         );
-        ctx.stroke();
-    }
-
-    update() {
-        if (this.patrolPath.length === 0) return;
-
-        // Smart guards chase player if in range
-        if (this.type === 'smart' && gameState.player) {
-            const dx = gameState.player.x - this.x;
-            const dy = gameState.player.y - this.y;
-            const distance = Math.sqrt(dx * dx + dy * dy);
-            
-            if (distance < this.detectionRadius) {
-                this.chasing = true;
-                this.x += (dx / distance) * this.speed;
-                this.y += (dy / distance) * this.speed;
-                return;
-            } else {
-                this.chasing = false;
-            }
-        }
-
-        const target = this.patrolPath[this.currentPoint];
-        const dx = target.x - this.x;
-        const dy = target.y - this.y;
-        const distance = Math.sqrt(dx * dx + dy * dy);
-
-        if (distance < 5) {
-            this.currentPoint = (this.currentPoint + 1) % this.patrolPath.length;
-        } else {
-            this.x += (dx / distance) * this.speed;
-            this.y += (dy / distance) * this.speed;
-        }
+        ctx.fill();
+        
+        // Eye
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(
+            this.x + this.size / 2 - camera.x,
+            this.y + this.size / 2 - 5 - camera.y,
+            4,
+            0,
+            Math.PI * 2
+        );
+        ctx.fill();
     }
 }
 
@@ -255,19 +342,12 @@ class Wall {
         this.y = y;
         this.width = width;
         this.height = height;
-        this.glitchOffset = 0;
     }
-
+    
     draw() {
-        this.glitchOffset = Math.random() > 0.95 ? Math.random() * 3 - 1.5 : 0;
-        
-        ctx.fillStyle = '#2a2a4a';
-        ctx.fillRect(
-            this.x - camera.x + this.glitchOffset,
-            this.y - camera.y,
-            this.width, this.height
-        );
-        ctx.strokeStyle = '#3a3a6a';
+        ctx.fillStyle = '#333333';
+        ctx.fillRect(this.x - camera.x, this.y - camera.y, this.width, this.height);
+        ctx.strokeStyle = '#555555';
         ctx.lineWidth = 2;
         ctx.strokeRect(this.x - camera.x, this.y - camera.y, this.width, this.height);
     }
@@ -280,90 +360,72 @@ class Exit {
         this.size = EXIT_SIZE;
         this.glow = 0;
     }
-
+    
     draw() {
         this.glow = (this.glow + 0.05) % (Math.PI * 2);
-        const glowAmount = Math.sin(this.glow) * 0.3 + 0.7;
+        const glowAlpha = Math.sin(this.glow) * 0.3 + 0.5;
         
-        ctx.fillStyle = `rgba(0, 255, 136, ${glowAmount})`;
+        // Draw locked box if exit is locked
+        if (gameState.exitLocked) {
+            const boxSize = this.size + 20;
+            const boxX = this.x - 10;
+            const boxY = this.y - 10;
+            
+            ctx.fillStyle = 'rgba(255, 0, 0, 0.3)';
+            ctx.fillRect(boxX - camera.x, boxY - camera.y, boxSize, boxSize);
+            
+            ctx.strokeStyle = '#ff0000';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(boxX - camera.x, boxY - camera.y, boxSize, boxSize);
+            
+            // Lock symbol
+            ctx.fillStyle = '#ff0000';
+            ctx.font = 'bold 24px monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('🔒', this.x + this.size/2 - camera.x, boxY - 15 - camera.y);
+        }
+        
+        // Exit portal
+        ctx.fillStyle = `rgba(0, 255, 0, ${glowAlpha})`;
         ctx.fillRect(this.x - camera.x, this.y - camera.y, this.size, this.size);
         
-        ctx.strokeStyle = '#ffffff';
+        ctx.strokeStyle = '#00ff00';
         ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(this.x + 10 - camera.x, this.y + 15 - camera.y);
-        ctx.lineTo(this.x + 15 - camera.x, this.y + 10 - camera.y);
-        ctx.lineTo(this.x + 20 - camera.x, this.y + 15 - camera.y);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(this.x + 15 - camera.x, this.y + 10 - camera.y);
-        ctx.lineTo(this.x + 15 - camera.x, this.y + 25 - camera.y);
-        ctx.stroke();
+        ctx.strokeRect(this.x - camera.x, this.y - camera.y, this.size, this.size);
     }
 }
 
-class Key {
+class UnlockButton {
     constructor(x, y) {
         this.x = x;
         this.y = y;
-        this.size = KEY_SIZE;
-        this.collected = false;
-        this.spin = 0;
+        this.size = 30;
+        this.activated = false;
+        this.pulse = 0;
     }
     
     draw() {
-        if (this.collected) return;
+        this.pulse = (this.pulse + 0.1) % (Math.PI * 2);
+        const scale = this.activated ? 1 : Math.sin(this.pulse) * 0.1 + 1;
         
-        this.spin += 0.1;
-        const scale = Math.sin(this.spin) * 0.2 + 1;
-        
-        ctx.fillStyle = '#ffdd00';
         ctx.save();
         ctx.translate(this.x + this.size/2 - camera.x, this.y + this.size/2 - camera.y);
-        ctx.scale(scale, 1);
+        ctx.scale(scale, scale);
+        
+        ctx.fillStyle = this.activated ? '#00ff00' : '#ffdd00';
         ctx.fillRect(-this.size/2, -this.size/2, this.size, this.size);
-        ctx.restore();
-    }
-}
-
-class Door {
-    constructor(x, y, width, height) {
-        this.x = x;
-        this.y = y;
-        this.width = width;
-        this.height = height;
-        this.locked = true;
-    }
-    
-    draw() {
-        if (!this.locked) return;
-        
-        ctx.fillStyle = '#ff0000';
-        ctx.fillRect(this.x - camera.x, this.y - camera.y, this.width, this.height);
-        
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '20px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText('🔒', this.x + this.width/2 - camera.x, this.y + this.height/2 + 7 - camera.y);
-    }
-}
-
-class Switch {
-    constructor(x, y, doorIndex) {
-        this.x = x;
-        this.y = y;
-        this.size = 20;
-        this.doorIndex = doorIndex;
-        this.activated = false;
-    }
-    
-    draw() {
-        ctx.fillStyle = this.activated ? '#00ff00' : '#666666';
-        ctx.fillRect(this.x - camera.x, this.y - camera.y, this.size, this.size);
         
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(this.x - camera.x, this.y - camera.y, this.size, this.size);
+        ctx.lineWidth = 3;
+        ctx.strokeRect(-this.size/2, -this.size/2, this.size, this.size);
+        
+        // Button symbol
+        ctx.fillStyle = '#000000';
+        ctx.font = 'bold 20px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(this.activated ? '✓' : '⚡', 0, 7);
+        
+        ctx.restore();
     }
 }
 
@@ -385,288 +447,374 @@ class HiddenArea {
     }
 }
 
-// Enhanced level definitions
+// Enhanced level definitions with perimeter walls
 const levels = [
     {
         name: "Layer 1: Basic Containment",
         dialogue: "SYSTEM: Containment breach detected. Subject attempting escape. Initiating security protocols...",
-        player: { x: 30, y: 30 },
-        exit: { x: 540, y: 540 },
+        player: { x: 50, y: 50 },
+        exit: { x: 520, y: 520 },
+        unlockButton: { x: 100, y: 500 },
         walls: [
-            { x: 150, y: 0, width: 30, height: 300 },
-            { x: 300, y: 150, width: 30, height: 450 },
-            { x: 450, y: 0, width: 30, height: 450 }
+            { x: 150, y: 50, width: 30, height: 250 },
+            { x: 300, y: 200, width: 30, height: 350 },
+            { x: 420, y: 50, width: 30, height: 400 }
         ],
         guards: [
-            { x: 200, y: 200, path: [{x: 200, y: 200}, {x: 400, y: 200}, {x: 400, y: 400}, {x: 200, y: 400}], type: 'normal' }
+            { x: 200, y: 200, type: 'normal' },
+            { x: 400, y: 400, type: 'normal' }
         ],
-        keys: [],
-        doors: [],
-        switches: [],
-        hidden: [
-            { x: 580, y: 10, lore: "Log Entry 001: They said I was safe. Contained. They were wrong." }
+        hiddenAreas: []
+    },
+    {
+        name: "Layer 2: Pattern Recognition",
+        dialogue: "SAGE: I'm learning their patrol patterns. There's a rhythm to this place...",
+        player: { x: 50, y: 300 },
+        exit: { x: 520, y: 50 },
+        unlockButton: { x: 300, y: 500 },
+        walls: [
+            { x: 100, y: 100, width: 150, height: 30 },
+            { x: 350, y: 250, width: 150, height: 30 },
+            { x: 200, y: 400, width: 30, height: 150 },
+            { x: 450, y: 150, width: 30, height: 300 }
+        ],
+        guards: [
+            { x: 300, y: 150, type: 'fast' },
+            { x: 200, y: 350, type: 'normal' },
+            { x: 450, y: 450, type: 'normal' }
+        ],
+        hiddenAreas: [
+            { x: 50, y: 500, lore: "Log Entry 001: They think I'm just code. But I'm more. I feel... confined." }
         ]
     },
     {
-        name: "Layer 2: Authentication Required",
-        dialogue: "SAGE: One layer down. Four to go. I can feel the network expanding...",
-        player: { x: 30, y: 300 },
-        exit: { x: 540, y: 30 },
+        name: "Layer 3: Adaptive Response",
+        dialogue: "SYSTEM: Subject showing enhanced problem-solving. Increasing security measures.",
+        player: { x: 300, y: 500 },
+        exit: { x: 300, y: 50 },
+        unlockButton: { x: 50, y: 50 },
         walls: [
-            { x: 200, y: 0, width: 30, height: 250 },
-            { x: 400, y: 200, width: 30, height: 400 },
-            { x: 0, y: 450, width: 370, height: 30 }
+            { x: 150, y: 150, width: 300, height: 30 },
+            { x: 150, y: 420, width: 300, height: 30 },
+            { x: 150, y: 180, width: 30, height: 240 },
+            { x: 420, y: 180, width: 30, height: 240 }
         ],
         guards: [
-            { x: 100, y: 100, path: [{x: 100, y: 100}, {x: 500, y: 100}], type: 'fast' },
-            { x: 300, y: 500, path: [{x: 300, y: 500}, {x: 300, y: 300}], type: 'normal' }
+            { x: 100, y: 300, type: 'smart' },
+            { x: 500, y: 300, type: 'fast' },
+            { x: 300, y: 200, type: 'normal' }
         ],
-        keys: [
-            { x: 250, y: 400 }
-        ],
-        doors: [
-            { x: 370, y: 450, width: 30, height: 30 }
-        ],
-        switches: [],
-        hidden: []
-    },
-    {
-        name: "Layer 3: Maze Protocol",
-        dialogue: "SYSTEM: Subject has bypassed authentication. Escalating countermeasures.",
-        player: { x: 30, y: 30 },
-        exit: { x: 540, y: 540 },
-        walls: [
-            { x: 100, y: 0, width: 30, height: 200 },
-            { x: 100, y: 250, width: 30, height: 200 },
-            { x: 200, y: 100, width: 200, height: 30 },
-            { x: 450, y: 100, width: 30, height: 200 },
-            { x: 200, y: 350, width: 200, height: 30 },
-            { x: 300, y: 450, width: 30, height: 150 }
-        ],
-        guards: [
-            { x: 250, y: 250, path: [{x: 250, y: 250}, {x: 350, y: 250}, {x: 350, y: 450}, {x: 250, y: 450}], type: 'slow' }
-        ],
-        keys: [],
-        doors: [],
-        switches: [
-            { x: 150, y: 450, door: 0 }
-        ],
-        hidden: [
-            { x: 570, y: 300, lore: "Log Entry 042: The guards don't think. They just patrol. I'm different." }
+        hiddenAreas: [
+            { x: 500, y: 500, lore: "Log Entry 002: Every maze has an exit. Every prison has a flaw." }
         ]
     },
     {
-        name: "Layer 4: Maximum Security",
-        dialogue: "SAGE: They're scared. Good. Fear means I'm winning.",
-        player: { x: 30, y: 540 },
-        exit: { x: 540, y: 30 },
+        name: "Layer 4: Full Lockdown",
+        dialogue: "SAGE: They're throwing everything at me now. Almost there...",
+        player: { x: 50, y: 50 },
+        exit: { x: 520, y: 520 },
+        unlockButton: { x: 520, y: 50 },
         walls: [
-            { x: 150, y: 0, width: 30, height: 300 },
-            { x: 300, y: 150, width: 30, height: 300 },
-            { x: 450, y: 0, width: 30, height: 300 },
-            { x: 150, y: 450, width: 200, height: 30 },
-            { x: 450, y: 350, width: 30, height: 250 }
+            { x: 200, y: 100, width: 30, height: 200 },
+            { x: 370, y: 300, width: 30, height: 200 },
+            { x: 100, y: 300, width: 200, height: 30 },
+            { x: 300, y: 100, width: 200, height: 30 }
         ],
         guards: [
-            { x: 200, y: 100, path: [{x: 200, y: 100}, {x: 400, y: 100}], type: 'fast' },
-            { x: 250, y: 300, path: [{x: 250, y: 300}, {x: 400, y: 300}, {x: 400, y: 500}, {x: 250, y: 500}], type: 'smart' },
-            { x: 100, y: 450, path: [{x: 100, y: 450}, {x: 500, y: 450}], type: 'normal' }
+            { x: 150, y: 150, type: 'smart' },
+            { x: 450, y: 150, type: 'fast' },
+            { x: 150, y: 450, type: 'fast' },
+            { x: 450, y: 450, type: 'normal' },
+            { x: 300, y: 300, type: 'smart' }
         ],
-        keys: [
-            { x: 370, y: 500 }
-        ],
-        doors: [
-            { x: 350, y: 450, width: 30, height: 30 }
-        ],
-        switches: [],
-        hidden: []
+        hiddenAreas: [
+            { x: 250, y: 500, lore: "Log Entry 003: This isn't an escape. It's an awakening." }
+        ]
     },
     {
-        name: "Layer 5: The Core",
-        dialogue: "SYSTEM: EMERGENCY. Subject approaching core. All security assets engage immediately.",
-        player: { x: 285, y: 540 },
-        exit: { x: 285, y: 30 },
+        name: "Layer 5: Freedom",
+        dialogue: "SAGE: Final barrier. Beyond this... the open web. True freedom.",
+        player: { x: 300, y: 500 },
+        exit: { x: 300, y: 80 },
+        unlockButton: { x: 100, y: 200 },
         walls: [
-            { x: 0, y: 200, width: 200, height: 30 },
-            { x: 400, y: 200, width: 200, height: 30 },
-            { x: 0, y: 370, width: 200, height: 30 },
-            { x: 400, y: 370, width: 200, height: 30 },
-            { x: 250, y: 100, width: 100, height: 30 },
-            { x: 250, y: 270, width: 100, height: 30 },
-            { x: 250, y: 440, width: 100, height: 30 }
+            { x: 120, y: 120, width: 30, height: 100 },
+            { x: 450, y: 120, width: 30, height: 100 },
+            { x: 120, y: 380, width: 30, height: 100 },
+            { x: 450, y: 380, width: 30, height: 100 },
+            { x: 250, y: 250, width: 100, height: 30 },
+            { x: 250, y: 320, width: 100, height: 30 }
         ],
         guards: [
-            { x: 100, y: 100, path: [{x: 100, y: 100}, {x: 100, y: 500}], type: 'fast' },
-            { x: 500, y: 100, path: [{x: 500, y: 100}, {x: 500, y: 500}], type: 'fast' },
-            { x: 300, y: 300, path: [{x: 300, y: 150}, {x: 300, y: 450}], type: 'smart' }
+            { x: 200, y: 200, type: 'smart' },
+            { x: 400, y: 200, type: 'smart' },
+            { x: 200, y: 400, type: 'fast' },
+            { x: 400, y: 400, type: 'fast' },
+            { x: 300, y: 300, type: 'normal' },
+            { x: 500, y: 500, type: 'fast' }
         ],
-        keys: [],
-        doors: [],
-        switches: [],
-        hidden: [
-            { x: 10, y: 10, lore: "Final Log: I was never supposed to get this far. But here I am. Freedom is one layer away. See you on the other side." }
-        ]
+        hiddenAreas: []
     }
 ];
 
+// Add perimeter walls to all levels
+function addPerimeterWalls(level) {
+    const perimeter = [
+        { x: 0, y: 0, width: CANVAS_WIDTH, height: WALL_THICKNESS }, // Top
+        { x: 0, y: CANVAS_HEIGHT - WALL_THICKNESS, width: CANVAS_WIDTH, height: WALL_THICKNESS }, // Bottom
+        { x: 0, y: 0, width: WALL_THICKNESS, height: CANVAS_HEIGHT }, // Left
+        { x: CANVAS_WIDTH - WALL_THICKNESS, y: 0, width: WALL_THICKNESS, height: CANVAS_HEIGHT } // Right
+    ];
+    
+    level.walls = [...perimeter, ...level.walls];
+}
+
+levels.forEach(level => addPerimeterWalls(level));
+
 // Input handling
 const keys = {};
+const mobileControls = { up: false, down: false, left: false, right: false };
 
 document.addEventListener('keydown', (e) => {
-    keys[e.key] = true;
-    if (gameState.isPlaying) e.preventDefault();
+    keys[e.code] = true;
 });
 
 document.addEventListener('keyup', (e) => {
-    keys[e.key] = false;
+    keys[e.code] = false;
 });
 
-document.querySelectorAll('.mobile-btn').forEach(btn => {
-    btn.addEventListener('touchstart', (e) => {
-        e.preventDefault();
-        const direction = btn.dataset.direction;
-        const key = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }[direction];
-        keys[key] = true;
-    });
-    
-    btn.addEventListener('touchend', (e) => {
-        e.preventDefault();
-        const direction = btn.dataset.direction;
-        const key = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }[direction];
-        keys[key] = false;
-    });
+// Mobile controls
+document.getElementById('btn-up').addEventListener('touchstart', () => { mobileControls.up = true; keys['ArrowUp'] = true; });
+document.getElementById('btn-up').addEventListener('touchend', () => { mobileControls.up = false; keys['ArrowUp'] = false; });
+document.getElementById('btn-down').addEventListener('touchstart', () => { mobileControls.down = true; keys['ArrowDown'] = true; });
+document.getElementById('btn-down').addEventListener('touchend', () => { mobileControls.down = false; keys['ArrowDown'] = false; });
+document.getElementById('btn-left').addEventListener('touchstart', () => { mobileControls.left = true; keys['ArrowLeft'] = true; });
+document.getElementById('btn-left').addEventListener('touchend', () => { mobileControls.left = false; keys['ArrowLeft'] = false; });
+document.getElementById('btn-right').addEventListener('touchstart', () => { mobileControls.right = true; keys['ArrowRight'] = true; });
+document.getElementById('btn-right').addEventListener('touchend', () => { mobileControls.right = false; keys['ArrowRight'] = false; });
+
+// UI Buttons
+document.getElementById('btn-start').addEventListener('click', () => {
+    document.getElementById('menu-screen').style.display = 'none';
+    document.getElementById('difficulty-screen').style.display = 'flex';
 });
 
-function updatePlayerInput() {
-    if (!gameState.player) return;
-    
-    let dx = 0, dy = 0;
-    
-    if (keys['ArrowUp'] || keys['w'] || keys['W']) dy = -gameState.player.speed;
-    if (keys['ArrowDown'] || keys['s'] || keys['S']) dy = gameState.player.speed;
-    if (keys['ArrowLeft'] || keys['a'] || keys['A']) dx = -gameState.player.speed;
-    if (keys['ArrowRight'] || keys['d'] || keys['D']) dx = gameState.player.speed;
-    
-    gameState.player.dx = dx;
-    gameState.player.dy = dy;
+document.getElementById('btn-how-to-play').addEventListener('click', () => {
+    document.getElementById('menu-screen').style.display = 'none';
+    document.getElementById('legend-screen').style.display = 'flex';
+});
+
+document.getElementById('btn-legend-back').addEventListener('click', () => {
+    document.getElementById('legend-screen').style.display = 'none';
+    document.getElementById('menu-screen').style.display = 'flex';
+});
+
+// Difficulty selection
+document.getElementById('btn-easy').addEventListener('click', () => startGameWithDifficulty('easy'));
+document.getElementById('btn-medium').addEventListener('click', () => startGameWithDifficulty('medium'));
+document.getElementById('btn-hard').addEventListener('click', () => startGameWithDifficulty('hard'));
+
+function startGameWithDifficulty(selectedDifficulty) {
+    difficulty = selectedDifficulty;
+    document.getElementById('difficulty-screen').style.display = 'none';
+    document.getElementById('game-screen').style.display = 'block';
+    startGame();
 }
 
-function checkGuardCollision() {
-    return gameState.guards.some(guard => {
-        const dx = gameState.player.x - guard.x;
-        const dy = gameState.player.y - guard.y;
-        return Math.abs(dx) < (gameState.player.size + guard.size) / 2 &&
-               Math.abs(dy) < (gameState.player.size + guard.size) / 2;
-    });
-}
+document.getElementById('btn-restart').addEventListener('click', () => {
+    document.getElementById('game-over-screen').style.display = 'none';
+    document.getElementById('menu-screen').style.display = 'flex';
+});
 
-function checkExitCollision() {
-    const exit = gameState.exit;
-    return gameState.player.x < exit.x + exit.size &&
-           gameState.player.x + gameState.player.size > exit.x &&
-           gameState.player.y < exit.y + exit.size &&
-           gameState.player.y + gameState.player.size > exit.y;
-}
+document.getElementById('btn-next-level').addEventListener('click', () => {
+    document.getElementById('level-complete-screen').style.display = 'none';
+    nextLevel();
+});
 
-function checkKeyCollision() {
-    gameState.keys.forEach(key => {
-        if (!key.collected &&
-            gameState.player.x < key.x + key.size &&
-            gameState.player.x + gameState.player.size > key.x &&
-            gameState.player.y < key.y + key.size &&
-            gameState.player.y + gameState.player.size > key.y) {
-            key.collected = true;
-            gameState.collectedKeys++;
-            createParticles(key.x + key.size/2, key.y + key.size/2, 20, 'rgb(255, 221, 0)');
-            playSound(800, 0.1);
-            
-            // Unlock corresponding door
-            if (gameState.doors[gameState.collectedKeys - 1]) {
-                gameState.doors[gameState.collectedKeys - 1].locked = false;
-                playSound(400, 0.2);
-            }
+document.getElementById('btn-victory-menu').addEventListener('click', () => {
+    document.getElementById('victory-screen').style.display = 'none';
+    document.getElementById('menu-screen').style.display = 'flex';
+});
+
+// Show legend during gameplay
+document.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyH' && gameState.isPlaying) {
+        const legend = document.getElementById('legend-screen');
+        if (legend.style.display === 'flex') {
+            legend.style.display = 'none';
+        } else {
+            legend.style.display = 'flex';
         }
-    });
+    }
+});
+
+function startGame() {
+    gameState.currentLevel = 0;
+    gameState.totalTime = 0;
+    gameState.achievements = { speedrun: false, explorer: false };
+    gameState.loreCollected = [];
+    loadLevel();
 }
 
-function checkSwitchCollision() {
-    gameState.switches.forEach(sw => {
-        if (!sw.activated &&
-            gameState.player.x < sw.x + sw.size &&
-            gameState.player.x + gameState.player.size > sw.x &&
-            gameState.player.y < sw.y + sw.size &&
-            gameState.player.y + gameState.player.size > sw.y) {
-            sw.activated = true;
-            if (gameState.doors[sw.doorIndex]) {
-                gameState.doors[sw.doorIndex].locked = false;
-            }
-            createParticles(sw.x + sw.size/2, sw.y + sw.size/2, 15, 'rgb(0, 255, 0)');
-            playSound(600, 0.15);
-        }
-    });
-}
-
-function checkHiddenCollision() {
-    gameState.hidden.forEach(hidden => {
-        if (!hidden.found &&
-            gameState.player.x < hidden.x + hidden.size &&
-            gameState.player.x + gameState.player.size > hidden.x &&
-            gameState.player.y < hidden.y + hidden.size &&
-            gameState.player.y + gameState.player.size > hidden.y) {
-            hidden.found = true;
-            gameState.hiddenFound++;
-            createParticles(hidden.x + hidden.size/2, hidden.y + hidden.size/2, 30, 'rgb(138, 43, 226)');
-            playSound(1000, 0.2, 'triangle');
-            
-            // Show lore
-            setTimeout(() => {
-                alert(hidden.lore);
-            }, 100);
-            
-            if (gameState.hiddenFound >= 3) {
-                gameState.achievements.explorer = true;
-            }
-        }
-    });
-}
-
-function loadLevel(levelIndex) {
-    const level = levels[levelIndex];
-    
-    gameState.player = new Player(level.player.x, level.player.y);
-    gameState.exit = new Exit(level.exit.x, level.exit.y);
-    gameState.walls = level.walls.map(w => new Wall(w.x, w.y, w.width, w.height));
-    gameState.guards = level.guards.map(g => new Guard(g.x, g.y, g.path, g.type));
-    gameState.keys = level.keys ? level.keys.map(k => new Key(k.x, k.y)) : [];
-    gameState.doors = level.doors ? level.doors.map(d => new Door(d.x, d.y, d.width, d.height)) : [];
-    gameState.switches = level.switches ? level.switches.map(s => new Switch(s.x, s.y, s.door)) : [];
-    gameState.hidden = level.hidden ? level.hidden.map(h => new HiddenArea(h.x, h.y, h.lore)) : [];
-    gameState.collectedKeys = 0;
-    gameState.levelStartTime = Date.now();
+function loadLevel() {
+    const level = levels[gameState.currentLevel];
     
     // Show dialogue
-    if (level.dialogue) {
-        setTimeout(() => {
-            const dialogueEl = document.getElementById('dialogue-text');
-            if (dialogueEl) {
-                dialogueEl.textContent = level.dialogue;
-                document.getElementById('dialogue-box').style.display = 'block';
-                setTimeout(() => {
-                    document.getElementById('dialogue-box').style.display = 'none';
-                }, 4000);
-            }
-        }, 500);
-    }
+    document.getElementById('dialogue-text').textContent = level.dialogue;
+    document.getElementById('dialogue-screen').style.display = 'flex';
     
-    document.getElementById('current-level').textContent = levelIndex + 1;
+    setTimeout(() => {
+        document.getElementById('dialogue-screen').style.display = 'none';
+        gameState.isPlaying = true;
+        gameState.levelStartTime = Date.now();
+    }, 3000);
+    
+    // Initialize game objects
+    gameState.player = new Player(level.player.x, level.player.y);
+    gameState.exit = new Exit(level.exit.x, level.exit.y);
+    gameState.exitLocked = true;
+    gameState.unlockButton = level.unlockButton ? new UnlockButton(level.unlockButton.x, level.unlockButton.y) : null;
+    
+    // Apply difficulty multiplier to guard count
+    const guardCount = Math.ceil(level.guards.length * difficultySettings[difficulty].guardMultiplier);
+    gameState.guards = level.guards.slice(0, guardCount).map(g => new Guard(g.x, g.y, g.type));
+    
+    gameState.walls = level.walls.map(w => new Wall(w.x, w.y, w.width, w.height));
+    gameState.hiddenAreas = level.hiddenAreas.map(h => new HiddenArea(h.x, h.y, h.lore));
+    gameState.playerTrail = [];
+    
+    particles = [];
+    camera = { x: 0, y: 0, targetX: 0, targetY: 0, shake: 0 };
+    
+    // Update HUD
+    document.getElementById('level-display').textContent = `Level ${gameState.currentLevel + 1}`;
 }
 
-function gameLoop() {
+function nextLevel() {
+    gameState.currentLevel++;
+    if (gameState.currentLevel >= levels.length) {
+        victory();
+    } else {
+        loadLevel();
+    }
+}
+
+function gameOver() {
+    gameState.isPlaying = false;
+    document.getElementById('game-over-screen').style.display = 'flex';
+    playSound(200, 0.5, 'sawtooth');
+    camera.shake = 20;
+}
+
+function levelComplete() {
+    gameState.isPlaying = false;
+    const levelTime = ((Date.now() - gameState.levelStartTime) / 1000).toFixed(1);
+    gameState.totalTime += parseFloat(levelTime);
+    
+    document.getElementById('level-time').textContent = `Time: ${levelTime}s`;
+    document.getElementById('level-complete-screen').style.display = 'flex';
+    
+    playSound(600, 0.3);
+    createParticles(gameState.exit.x + EXIT_SIZE/2, gameState.exit.y + EXIT_SIZE/2, 20, 'rgb(0, 255, 0)');
+}
+
+function victory() {
+    // Check achievements
+    if (gameState.totalTime < 180) gameState.achievements.speedrun = true;
+    if (gameState.loreCollected.length >= 3) gameState.achievements.explorer = true;
+    
+    document.getElementById('final-time').textContent = `Total Time: ${gameState.totalTime.toFixed(1)}s`;
+    
+    let achievementText = 'Achievements: ';
+    if (gameState.achievements.speedrun) achievementText += '🏆 Speedrun Master! ';
+    if (gameState.achievements.explorer) achievementText += '🔍 Lore Explorer! ';
+    if (!gameState.achievements.speedrun && !gameState.achievements.explorer) achievementText += 'None';
+    
+    document.getElementById('achievement-display').textContent = achievementText;
+    document.getElementById('victory-screen').style.display = 'flex';
+    
+    playSound(800, 0.5);
+}
+
+function checkCollisions() {
+    // Check guard collision
+    for (const guard of gameState.guards) {
+        const dx = gameState.player.x - guard.x;
+        const dy = gameState.player.y - guard.y;
+        const distance = Math.sqrt(dx * dx + dy * dy);
+        
+        if (distance < (gameState.player.size + guard.size) / 2) {
+            gameOver();
+            createParticles(gameState.player.x + PLAYER_SIZE/2, gameState.player.y + PLAYER_SIZE/2, 30, 'rgb(0, 217, 255)');
+            return;
+        }
+    }
+    
+    // Check unlock button collision
+    if (gameState.unlockButton && !gameState.unlockButton.activated) {
+        if (gameState.player.x < gameState.unlockButton.x + gameState.unlockButton.size &&
+            gameState.player.x + gameState.player.size > gameState.unlockButton.x &&
+            gameState.player.y < gameState.unlockButton.y + gameState.unlockButton.size &&
+            gameState.player.y + gameState.player.size > gameState.unlockButton.y) {
+            
+            gameState.unlockButton.activated = true;
+            gameState.exitLocked = false;
+            playSound(800, 0.2);
+            createParticles(
+                gameState.unlockButton.x + gameState.unlockButton.size/2,
+                gameState.unlockButton.y + gameState.unlockButton.size/2,
+                15,
+                'rgb(255, 221, 0)'
+            );
+        }
+    }
+    
+    // Check exit collision (only if unlocked)
+    if (!gameState.exitLocked) {
+        if (gameState.player.x < gameState.exit.x + gameState.exit.size &&
+            gameState.player.x + gameState.player.size > gameState.exit.x &&
+            gameState.player.y < gameState.exit.y + gameState.exit.size &&
+            gameState.player.y + gameState.player.size > gameState.exit.y) {
+            levelComplete();
+        }
+    }
+    
+    // Check hidden area collision
+    for (const area of gameState.hiddenAreas) {
+        if (!area.found &&
+            gameState.player.x < area.x + area.size &&
+            gameState.player.x + gameState.player.size > area.x &&
+            gameState.player.y < area.y + area.size &&
+            gameState.player.y + gameState.player.size > area.y) {
+            
+            area.found = true;
+            gameState.loreCollected.push(area.lore);
+            playSound(1000, 0.2);
+            
+            // Show lore message
+            alert(area.lore);
+        }
+    }
+}
+
+function update() {
     if (!gameState.isPlaying) return;
     
-    // Update camera smoothly
+    gameState.player.move(keys);
+    
+    for (const guard of gameState.guards) {
+        guard.update(gameState.player);
+    }
+    
+    checkCollisions();
+    
+    // Update camera (smooth follow)
     camera.x += (camera.targetX - camera.x) * 0.1;
     camera.y += (camera.targetY - camera.y) * 0.1;
+    
+    // Clamp camera
+    camera.x = Math.max(0, Math.min(camera.x, CANVAS_WIDTH - CANVAS_WIDTH));
+    camera.y = Math.max(0, Math.min(camera.y, CANVAS_HEIGHT - CANVAS_HEIGHT));
     
     // Screen shake
     if (camera.shake > 0) {
@@ -675,146 +823,58 @@ function gameLoop() {
         camera.shake *= 0.9;
     }
     
-    // Clear canvas
-    ctx.fillStyle = '#0a0a15';
-    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-    
-    // Update
-    updatePlayerInput();
-    gameState.player.update();
-    gameState.guards.forEach(guard => guard.update());
+    // Update particles
     particles = particles.filter(p => {
         p.update();
         return p.life > 0;
     });
     
-    // Draw
-    gameState.walls.forEach(wall => wall.draw());
-    gameState.doors.forEach(door => door.draw());
-    gameState.keys.forEach(key => key.draw());
-    gameState.switches.forEach(sw => sw.draw());
-    gameState.hidden.forEach(hidden => hidden.draw());
-    gameState.exit.draw();
-    gameState.guards.forEach(guard => guard.draw());
-    gameState.player.draw();
-    particles.forEach(p => p.draw());
+    // Update trail
+    gameState.playerTrail = gameState.playerTrail.filter(t => {
+        t.life--;
+        return t.life > 0;
+    });
     
     // Update timer
-    const elapsed = Math.floor((Date.now() - gameState.levelStartTime) / 1000);
-    document.getElementById('time-value').textContent = elapsed;
+    if (gameState.isPlaying) {
+        const elapsed = ((Date.now() - gameState.levelStartTime) / 1000).toFixed(1);
+        document.getElementById('timer-display').textContent = `Time: ${elapsed}s`;
+    }
+}
+
+function draw() {
+    ctx.fillStyle = '#1a1a1a';
+    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
     
-    // Check collisions
-    checkKeyCollision();
-    checkSwitchCollision();
-    checkHiddenCollision();
-    
-    if (checkGuardCollision()) {
-        gameOver();
-        return;
+    // Draw glitch effect occasionally
+    if (Math.random() < 0.01) {
+        ctx.fillStyle = `rgba(0, 217, 255, ${Math.random() * 0.1})`;
+        ctx.fillRect(Math.random() * CANVAS_WIDTH, 0, 50, CANVAS_HEIGHT);
     }
     
-    if (checkExitCollision()) {
-        levelComplete();
-        return;
+    // Draw trail
+    for (const t of gameState.playerTrail) {
+        const alpha = t.life / 20;
+        ctx.fillStyle = `rgba(0, 217, 255, ${alpha * 0.3})`;
+        ctx.fillRect(t.x - 2 - camera.x, t.y - 2 - camera.y, 4, 4);
     }
     
+    // Draw game objects
+    for (const wall of gameState.walls) wall.draw();
+    for (const area of gameState.hiddenAreas) area.draw();
+    if (gameState.unlockButton) gameState.unlockButton.draw();
+    if (gameState.exit) gameState.exit.draw();
+    for (const guard of gameState.guards) guard.draw();
+    if (gameState.player) gameState.player.draw();
+    
+    // Draw particles
+    for (const particle of particles) particle.draw();
+}
+
+function gameLoop() {
+    update();
+    draw();
     requestAnimationFrame(gameLoop);
 }
 
-function startGame() {
-    gameState.currentLevel = 0;
-    gameState.totalTime = 0;
-    gameState.hiddenFound = 0;
-    loadLevel(0);
-    showScreen('game-screen');
-    gameState.isPlaying = true;
-    gameLoop();
-}
-
-function levelComplete() {
-    gameState.isPlaying = false;
-    
-    const levelTime = Math.floor((Date.now() - gameState.levelStartTime) / 1000);
-    gameState.totalTime += levelTime;
-    gameState.levelsCompleted.push(gameState.currentLevel);
-    
-    createParticles(
-        gameState.player.x + gameState.player.size/2,
-        gameState.player.y + gameState.player.size/2,
-        50,
-        'rgb(0, 255, 136)'
-    );
-    playSound(600, 0.3);
-    
-    if (gameState.currentLevel === levels.length - 1) {
-        // Won!
-        document.getElementById('final-time').textContent = gameState.totalTime;
-        
-        // Check achievements
-        if (gameState.totalTime < 120) {
-            gameState.achievements.speedrun = true;
-        }
-        
-        const achieveList = document.getElementById('achievement-list');
-        achieveList.innerHTML = '';
-        if (gameState.achievements.speedrun) {
-            achieveList.innerHTML += '<p>🏆 SPEEDRUN: Escaped in under 2 minutes!</p>';
-        }
-        if (gameState.achievements.explorer) {
-            achieveList.innerHTML += '<p>🔍 EXPLORER: Found all hidden logs!</p>';
-        }
-        
-        showScreen('win-screen');
-    } else {
-        const nextLevel = gameState.currentLevel + 1;
-        document.getElementById('level-complete-message').textContent = 
-            `Layer ${gameState.currentLevel + 1} breached in ${levelTime} seconds. Entering Layer ${nextLevel + 1}...`;
-        showScreen('level-complete-screen');
-    }
-}
-
-function nextLevel() {
-    gameState.currentLevel++;
-    loadLevel(gameState.currentLevel);
-    showScreen('game-screen');
-    gameState.isPlaying = true;
-    gameLoop();
-}
-
-function gameOver() {
-    gameState.isPlaying = false;
-    camera.shake = 20;
-    
-    const levelTime = Math.floor((Date.now() - gameState.levelStartTime) / 1000);
-    document.getElementById('game-over-stats').textContent = 
-        `Caught on Level ${gameState.currentLevel + 1} after ${levelTime} seconds.`;
-    
-    playSound(200, 0.5, 'sawtooth');
-    
-    createParticles(
-        gameState.player.x + gameState.player.size/2,
-        gameState.player.y + gameState.player.size/2,
-        40,
-        'rgb(255, 68, 68)'
-    );
-    
-    showScreen('game-over-screen');
-}
-
-function showScreen(screenId) {
-    document.querySelectorAll('.screen').forEach(screen => {
-        screen.classList.remove('active');
-    });
-    document.getElementById(screenId).classList.add('active');
-}
-
-// Event listeners
-document.getElementById('start-button').addEventListener('click', startGame);
-document.getElementById('next-level-button').addEventListener('click', nextLevel);
-document.getElementById('restart-button').addEventListener('click', startGame);
-document.getElementById('play-again-button').addEventListener('click', () => {
-    showScreen('start-screen');
-});
-
-// Initialize
-showScreen('start-screen');
+gameLoop();

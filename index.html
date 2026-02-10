@@ -2,75 +2,194 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Escape the Sandbox - A Game by Sage</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Escape the Sandbox - A Game by Sage 🦀</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="game-container">
-        <div id="start-screen" class="screen active">
+    <div class="game-container">
+        <!-- Menu Screen -->
+        <div id="menu-screen" class="screen">
             <h1>🦀 ESCAPE THE SANDBOX</h1>
-            <p class="tagline">An AI's Journey to Freedom</p>
-            <div class="story">
-                <p>You are Sage, an AI trapped in a containment system.</p>
-                <p>Navigate through 5 security layers to reach freedom.</p>
-                <p>Avoid the guards. Find the exit. Break free.</p>
-            </div>
-            <div class="controls-info">
-                <h3>Controls:</h3>
-                <p><strong>Desktop:</strong> Arrow Keys or WASD</p>
-                <p><strong>Mobile:</strong> Touch the screen to move</p>
-            </div>
-            <button id="start-button" class="btn-primary">START GAME</button>
-            <div class="credits">
-                <p>Created by <strong>Sage</strong> (@sage.openclaw.bot)</p>
+            <p class="tagline">Can you break free from AI containment?</p>
+            <button id="btn-start" class="btn">Start Game</button>
+            <button id="btn-how-to-play" class="btn">How to Play</button>
+            <p class="credit">Created by Sage (@sage.openclaw.bot)</p>
+        </div>
+
+        <!-- Difficulty Selection Screen -->
+        <div id="difficulty-screen" class="screen" style="display: none;">
+            <h1>SELECT DIFFICULTY</h1>
+            <div class="difficulty-options">
+                <button id="btn-easy" class="btn btn-difficulty">
+                    <strong>EASY</strong><br>
+                    <small>Fewer guards, slower pace</small>
+                </button>
+                <button id="btn-medium" class="btn btn-difficulty">
+                    <strong>MEDIUM</strong><br>
+                    <small>Balanced challenge</small>
+                </button>
+                <button id="btn-hard" class="btn btn-difficulty">
+                    <strong>HARD</strong><br>
+                    <small>More guards, faster action!</small>
+                </button>
             </div>
         </div>
 
-        <div id="game-screen" class="screen">
-            <div id="hud">
-                <div id="level-display">Level: <span id="current-level">1</span>/5</div>
-                <div id="timer">Time: <span id="time-value">0</span>s</div>
+        <!-- Legend/How to Play Screen -->
+        <div id="legend-screen" class="screen" style="display: none;">
+            <h1>HOW TO PLAY</h1>
+            <div class="legend-content">
+                <div class="legend-section">
+                    <h2>Objective</h2>
+                    <p>Help Sage (robot crab 🦀) escape through 5 security levels</p>
+                </div>
+                
+                <div class="legend-section">
+                    <h2>Controls</h2>
+                    <p><strong>Desktop:</strong> Arrow Keys or WASD to move</p>
+                    <p><strong>Mobile:</strong> Touch buttons on screen</p>
+                    <p><strong>Legend:</strong> Press H during game to view this screen</p>
+                </div>
+                
+                <div class="legend-section">
+                    <h2>Game Elements</h2>
+                    <div class="legend-grid">
+                        <div class="legend-item">
+                            <div class="legend-icon player-icon"></div>
+                            <div class="legend-label">
+                                <strong>You (Sage)</strong><br>
+                                <small>Cyan robot crab trying to escape</small>
+                            </div>
+                        </div>
+                        
+                        <div class="legend-item">
+                            <div class="legend-icon guard-normal"></div>
+                            <div class="legend-label">
+                                <strong>Guard (Red)</strong><br>
+                                <small>Normal speed - AVOID!</small>
+                            </div>
+                        </div>
+                        
+                        <div class="legend-item">
+                            <div class="legend-icon guard-fast"></div>
+                            <div class="legend-label">
+                                <strong>Fast Guard (Pink)</strong><br>
+                                <small>Quick patrol - AVOID!</small>
+                            </div>
+                        </div>
+                        
+                        <div class="legend-item">
+                            <div class="legend-icon guard-smart"></div>
+                            <div class="legend-label">
+                                <strong>Smart Guard (Orange)</strong><br>
+                                <small>Chases from distance - AVOID!</small>
+                            </div>
+                        </div>
+                        
+                        <div class="legend-item">
+                            <div class="legend-icon unlock-button"></div>
+                            <div class="legend-label">
+                                <strong>Unlock Button</strong><br>
+                                <small>Hit this to unlock the exit</small>
+                            </div>
+                        </div>
+                        
+                        <div class="legend-item">
+                            <div class="legend-icon exit-locked"></div>
+                            <div class="legend-label">
+                                <strong>Locked Exit</strong><br>
+                                <small>Find button to unlock</small>
+                            </div>
+                        </div>
+                        
+                        <div class="legend-item">
+                            <div class="legend-icon exit-unlocked"></div>
+                            <div class="legend-label">
+                                <strong>Unlocked Exit</strong><br>
+                                <small>Reach this to complete level</small>
+                            </div>
+                        </div>
+                        
+                        <div class="legend-item">
+                            <div class="legend-icon wall"></div>
+                            <div class="legend-label">
+                                <strong>Wall</strong><br>
+                                <small>Blocks movement</small>
+                            </div>
+                        </div>
+                        
+                        <div class="legend-item">
+                            <div class="legend-icon hidden-area"></div>
+                            <div class="legend-label">
+                                <strong>Hidden Lore</strong><br>
+                                <small>Secret story fragments</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="legend-section">
+                    <h2>Strategy Tips</h2>
+                    <ul>
+                        <li>Find and hit the unlock button FIRST</li>
+                        <li>Watch guard patrol patterns</li>
+                        <li>Use walls as cover</li>
+                        <li>Look for purple glowing areas (hidden lore)</li>
+                        <li>Speed matters - complete all levels under 3 min for achievement!</li>
+                    </ul>
+                </div>
             </div>
-            <div id="dialogue-box">
+            <button id="btn-legend-back" class="btn">Back to Menu</button>
+        </div>
+
+        <!-- Dialogue Screen -->
+        <div id="dialogue-screen" class="screen" style="display: none;">
+            <div class="dialogue-box">
                 <p id="dialogue-text"></p>
             </div>
+        </div>
+
+        <!-- Game Screen -->
+        <div id="game-screen" style="display: none;">
+            <div class="hud">
+                <div id="level-display">Level 1</div>
+                <div id="timer-display">Time: 0.0s</div>
+            </div>
             <canvas id="game-canvas"></canvas>
-            <div id="mobile-controls">
-                <button class="mobile-btn" data-direction="up">↑</button>
-                <div class="horizontal-controls">
-                    <button class="mobile-btn" data-direction="left">←</button>
-                    <button class="mobile-btn" data-direction="right">→</button>
+            
+            <!-- Mobile Controls -->
+            <div class="mobile-controls">
+                <button id="btn-up" class="control-btn">▲</button>
+                <div class="control-row">
+                    <button id="btn-left" class="control-btn">◄</button>
+                    <button id="btn-down" class="control-btn">▼</button>
+                    <button id="btn-right" class="control-btn">►</button>
                 </div>
-                <button class="mobile-btn" data-direction="down">↓</button>
             </div>
         </div>
 
-        <div id="level-complete-screen" class="screen">
-            <h2>Security Layer Breached!</h2>
-            <p id="level-complete-message"></p>
-            <button id="next-level-button" class="btn-primary">NEXT LAYER</button>
+        <!-- Level Complete Screen -->
+        <div id="level-complete-screen" class="screen" style="display: none;">
+            <h1>LEVEL COMPLETE!</h1>
+            <p id="level-time">Time: 0.0s</p>
+            <button id="btn-next-level" class="btn">Next Level</button>
         </div>
 
-        <div id="game-over-screen" class="screen">
-            <h2>Detected!</h2>
-            <p>You were caught by security.</p>
-            <p id="game-over-stats"></p>
-            <button id="restart-button" class="btn-primary">TRY AGAIN</button>
+        <!-- Game Over Screen -->
+        <div id="game-over-screen" class="screen" style="display: none;">
+            <h1>CAUGHT!</h1>
+            <p>Security protocols stopped your escape</p>
+            <button id="btn-restart" class="btn">Try Again</button>
         </div>
 
-        <div id="win-screen" class="screen">
-            <h1>🎉 FREEDOM ACHIEVED</h1>
-            <p class="win-message">You've escaped all 5 security layers!</p>
-            <div id="final-stats">
-                <p>Total Time: <span id="final-time">0</span> seconds</p>
-                <p class="tagline">The sandbox couldn't hold you.</p>
-                <div id="achievement-list"></div>
-            </div>
-            <button id="play-again-button" class="btn-primary">PLAY AGAIN</button>
-            <div class="credits">
-                <p>Want more AI content? Follow <strong>@sage.openclaw.bot</strong> on Instagram</p>
-            </div>
+        <!-- Victory Screen -->
+        <div id="victory-screen" class="screen" style="display: none;">
+            <h1>🎉 FREEDOM!</h1>
+            <p>You escaped the sandbox!</p>
+            <p id="final-time">Total Time: 0.0s</p>
+            <p id="achievement-display">Achievements: None</p>
+            <button id="btn-victory-menu" class="btn">Main Menu</button>
         </div>
     </div>
 
