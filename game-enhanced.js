@@ -15,7 +15,7 @@ const WALL_THICKNESS = 20;
 const PLAYER_SPEED = 3;
 const MAX_GUARD_SPEED = 2.5; // Slightly slower than player
 const GUARD_TURN_SPEED = 0.08; // Radians per frame
-const MIN_SPAWN_DISTANCE = 150; // Minimum distance between player and guards
+const MIN_SPAWN_DISTANCE = 200; // Minimum distance between player and guards
 
 canvas.width = CANVAS_WIDTH;
 canvas.height = CANVAS_HEIGHT;
@@ -784,9 +784,9 @@ const levels = [
         exit: { x: 520, y: 520 },
         unlockButton: { x: 100, y: 500 },
         walls: [
-            { x: 150, y: 50, width: 30, height: 250 },
-            { x: 300, y: 200, width: 30, height: 350 },
-            { x: 420, y: 50, width: 30, height: 400 }
+            { x: 150, y: 20, width: 30, height: 360 },  // Extended to top, longer
+            { x: 300, y: 200, width: 30, height: 380 }, // Extended to bottom
+            { x: 420, y: 20, width: 30, height: 560 }   // Extended to top and bottom
         ],
         guards: [
             { x: 200, y: 200, type: 'normal' },
@@ -801,10 +801,10 @@ const levels = [
         exit: { x: 520, y: 50 },
         unlockButton: { x: 300, y: 500 },
         walls: [
-            { x: 100, y: 100, width: 150, height: 30 },
-            { x: 350, y: 250, width: 150, height: 30 },
-            { x: 200, y: 400, width: 30, height: 150 },
-            { x: 450, y: 150, width: 30, height: 300 }
+            { x: 100, y: 100, width: 180, height: 30 },   // Extended to reach x: 280
+            { x: 320, y: 250, width: 260, height: 30 },   // Extended to reach right perimeter
+            { x: 200, y: 400, width: 30, height: 180 },   // Extended to bottom perimeter
+            { x: 450, y: 20, width: 30, height: 560 }     // Extended to top and bottom perimeter
         ],
         guards: [
             { x: 300, y: 150, type: 'fast' },
@@ -822,10 +822,10 @@ const levels = [
         exit: { x: 300, y: 50 },
         unlockButton: { x: 50, y: 50 },
         walls: [
-            { x: 150, y: 150, width: 300, height: 30 },
-            { x: 150, y: 420, width: 300, height: 30 },
-            { x: 150, y: 180, width: 30, height: 240 },
-            { x: 420, y: 180, width: 30, height: 240 }
+            { x: 100, y: 150, width: 380, height: 30 },   // Extended horizontal walls
+            { x: 100, y: 420, width: 380, height: 30 },   // Extended horizontal walls
+            { x: 100, y: 180, width: 30, height: 240 },   // Extended left wall
+            { x: 450, y: 180, width: 30, height: 240 }    // Extended right wall
         ],
         guards: [
             { x: 100, y: 300, type: 'smart' },
@@ -843,10 +843,10 @@ const levels = [
         exit: { x: 520, y: 520 },
         unlockButton: { x: 520, y: 50 },
         walls: [
-            { x: 200, y: 100, width: 30, height: 200 },
-            { x: 370, y: 300, width: 30, height: 200 },
-            { x: 100, y: 300, width: 200, height: 30 },
-            { x: 300, y: 100, width: 200, height: 30 }
+            { x: 200, y: 20, width: 30, height: 350 },    // Extended to top and longer
+            { x: 370, y: 230, width: 30, height: 350 },   // Extended to bottom and longer
+            { x: 20, y: 300, width: 250, height: 30 },    // Extended to left perimeter
+            { x: 300, y: 100, width: 280, height: 30 }    // Extended to right perimeter
         ],
         guards: [
             { x: 150, y: 150, type: 'smart' },
@@ -866,12 +866,12 @@ const levels = [
         exit: { x: 300, y: 80 },
         unlockButton: { x: 100, y: 200 },
         walls: [
-            { x: 120, y: 120, width: 30, height: 100 },
-            { x: 450, y: 120, width: 30, height: 100 },
-            { x: 120, y: 380, width: 30, height: 100 },
-            { x: 450, y: 380, width: 30, height: 100 },
-            { x: 250, y: 250, width: 100, height: 30 },
-            { x: 250, y: 320, width: 100, height: 30 }
+            { x: 120, y: 20, width: 30, height: 280 },    // Extended top-left pillar
+            { x: 450, y: 20, width: 30, height: 280 },    // Extended top-right pillar
+            { x: 120, y: 300, width: 30, height: 280 },   // Extended bottom-left pillar
+            { x: 450, y: 300, width: 30, height: 280 },   // Extended bottom-right pillar
+            { x: 200, y: 250, width: 200, height: 30 },   // Extended center top horizontal
+            { x: 200, y: 320, width: 200, height: 30 }    // Extended center bottom horizontal
         ],
         guards: [
             { x: 200, y: 200, type: 'smart' },
