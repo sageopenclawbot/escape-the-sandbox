@@ -431,6 +431,14 @@ class Guard {
         return Math.abs(angleDiff) < this.visionAngle / 2;
     }
     
+    checkWallAhead(distance) {
+        // Check if wall is ahead in facing direction
+        const checkX = this.x + Math.cos(this.facing) * distance;
+        const checkY = this.y + Math.sin(this.facing) * distance;
+        
+        return isPositionInWall(checkX, checkY, this.size, gameState.walls);
+    }
+    
     update(player) {
         const dx = player.x - this.x;
         const dy = player.y - this.y;
@@ -439,9 +447,9 @@ class Guard {
         // Check if stuck (not moving)
         if (Math.abs(this.x - this.lastX) < 0.1 && Math.abs(this.y - this.lastY) < 0.1) {
             this.stuckTimer++;
-            if (this.stuckTimer > 30) {
-                // Change direction when stuck
-                this.targetFacing = Math.random() * Math.PI * 2;
+            if (this.stuckTimer > 20) {
+                // Turn 90 degrees when stuck
+                this.targetFacing = normalizeAngle(this.facing + (Math.random() > 0.5 ? Math.PI / 2 : -Math.PI / 2));
                 this.stuckTimer = 0;
             }
         } else {
@@ -449,6 +457,34 @@ class Guard {
         }
         this.lastX = this.x;
         this.lastY = this.y;
+        
+        // Check for wall ahead - proactive avoidance
+        if (this.checkWallAhead(40)) {
+            // Wall detected ahead, turn away
+            // Try turning 45 degrees in both directions, pick the clearer path
+            const leftAngle = normalizeAngle(this.facing - Math.PI / 4);
+            const rightAngle = normalizeAngle(this.facing + Math.PI / 4);
+            
+            const leftCheckX = this.x + Math.cos(leftAngle) * 40;
+            const leftCheckY = this.y + Math.sin(leftAngle) * 40;
+            const rightCheckX = this.x + Math.cos(rightAngle) * 40;
+            const rightCheckY = this.y + Math.sin(rightAngle) * 40;
+            
+            const leftClear = !isPositionInWall(leftCheckX, leftCheckY, this.size, gameState.walls);
+            const rightClear = !isPositionInWall(rightCheckX, rightCheckY, this.size, gameState.walls);
+            
+            if (leftClear && !rightClear) {
+                this.targetFacing = leftAngle;
+            } else if (rightClear && !leftClear) {
+                this.targetFacing = rightAngle;
+            } else if (leftClear && rightClear) {
+                // Both clear, pick randomly
+                this.targetFacing = Math.random() > 0.5 ? leftAngle : rightAngle;
+            } else {
+                // Both blocked, turn 180
+                this.targetFacing = normalizeAngle(this.facing + Math.PI);
+            }
+        }
         
         // Check if player is in vision cone
         if (this.canSeePlayer(player)) {
@@ -504,8 +540,19 @@ class Guard {
             this.x = newX;
             this.y = newY;
         } else {
-            // Hit a wall - pick new random direction instead of spinning
-            this.targetFacing = Math.random() * Math.PI * 2;
+            // Hit a wall despite avoidance - try sliding along it
+            // Try moving only horizontally
+            if (!isPositionInWall(newX, this.y, this.size, gameState.walls)) {
+                this.x = newX;
+            }
+            // Try moving only vertically
+            else if (!isPositionInWall(this.x, newY, this.size, gameState.walls)) {
+                this.y = newY;
+            }
+            // Completely blocked, turn around
+            else {
+                this.targetFacing = normalizeAngle(this.facing + Math.PI);
+            }
         }
     }
     
@@ -1094,7 +1141,7 @@ function checkCollisions() {
         if (gameState.player.x < gameState.exit.x + gameState.exit.size &&
             gameState.player.x + gameState.player.size > gameState.exit.x &&
             gameState.player.y < gameState.exit.y + gameState.exit.size &&
-            gameState.player.y + gameState.player.size > gameState.y) {
+            gameState.player.y + gameState.player.size > gameState.exit.y) {
             levelComplete();
         }
     }
