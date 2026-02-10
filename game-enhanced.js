@@ -784,9 +784,9 @@ const levels = [
         exit: { x: 520, y: 520 },
         unlockButton: { x: 100, y: 500 },
         walls: [
-            { x: 150, y: 20, width: 30, height: 360 },  // Extended to top, longer
-            { x: 300, y: 200, width: 30, height: 380 }, // Extended to bottom
-            { x: 420, y: 20, width: 30, height: 560 }   // Extended to top and bottom
+            { x: 150, y: 20, width: 30, height: 280 },   // Gap at bottom (ends at y:300)
+            { x: 300, y: 100, width: 30, height: 380 },  // Gap at top (starts at y:100)
+            { x: 420, y: 100, width: 30, height: 280 }   // Gaps at top and bottom (y:100-380)
         ],
         guards: [
             { x: 200, y: 200, type: 'normal' },
